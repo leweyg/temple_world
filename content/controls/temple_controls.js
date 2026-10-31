@@ -17,7 +17,7 @@ var ControllerMode = /** @class */ (function () {
     }
     ControllerMode.None = "None";
     ControllerMode.Walk = "Walk";
-    ControllerMode.Run = "Run";
+    ControllerMode.Fly = "Fly";
     ControllerMode.Look = "Look";
     ControllerMode.Aim = "Aim";
     ControllerMode.RotatingObject = "RotatingObject";

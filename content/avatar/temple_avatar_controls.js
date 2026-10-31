@@ -11,7 +11,7 @@ var ControlSettings = /** @class */ (function () {
     ControlSettings.aimRotatingScalar = 1.1;
     ControlSettings.aimAnimDuration = 2.0;
     ControlSettings.speedWalk = 1.0;
-    ControlSettings.speedRun = 3.0;
+    ControlSettings.speedFly = 3.0;
     return ControlSettings;
 }());
 ;
@@ -310,7 +310,7 @@ var TempleAvatarControls = /** @class */ (function () {
                         control.changeMode(ControllerMode.PushingObject);
                     }
                     else {
-                        control.changeMode(ControllerMode.Run);
+                        control.changeMode(ControllerMode.Fly);
                     }
                 }
                 else {
@@ -352,10 +352,10 @@ var TempleAvatarControls = /** @class */ (function () {
     };
     TempleAvatarControls.prototype.onUseControl = function (control, time) {
         if (control.mode == ControllerMode.Walk) {
-            this.onUseControl_WalkOrRun(control, time, false);
+            this.onUseControl_WalkOrFly(control, time, false);
         }
-        else if (control.mode == ControllerMode.Run) {
-            this.onUseControl_WalkOrRun(control, time, true);
+        else if (control.mode == ControllerMode.Fly) {
+            this.onUseControl_WalkOrFly(control, time, true);
         }
         else if (control.mode == ControllerMode.Look) {
             this.onUseControl_LookOrAim(control, time, false);
@@ -385,7 +385,7 @@ var TempleAvatarControls = /** @class */ (function () {
             this.isDevModeChanged = true;
         }
     };
-    TempleAvatarControls.prototype.onUseControl_WalkOrRun = function (control, time, isRun) {
+    TempleAvatarControls.prototype.onUseControl_WalkOrFly = function (control, time, isFly) {
         if (time == null)
             return;
         var tv1 = this._tv1;
@@ -394,11 +394,18 @@ var TempleAvatarControls = /** @class */ (function () {
         var tm1 = this._tm1;
         tv1.copy(control.unitCurrent);
         var motion = tv1.length();
-        tv1.set(tv1.x, 0, tv1.y);
-        var localToControl = this.controlSpace; // isRun ? this.controlSpaceFly : this.controlSpace;
-        localToControl.localToWorld(tv1);
+        if (isFly) {
+            // Screen up is negative Y; right flies forward and left flies backward.
+            this.getFlatViewForwardWorld(tv1);
+            tv1.multiplyScalar(control.unitCurrent.x);
+            tv1.setY(-control.unitCurrent.y);
+        }
+        else {
+            tv1.set(tv1.x, 0, tv1.y);
+            this.controlSpace.localToWorld(tv1);
+        }
         tv2.copy(tv1);
-        var baseSpeed = isRun ? ControlSettings.speedRun : ControlSettings.speedWalk;
+        var baseSpeed = isFly ? ControlSettings.speedFly : ControlSettings.speedWalk;
         tv1.multiplyScalar(baseSpeed * time.dt);
         var minToTurn = 0.1;
         if (motion > minToTurn) {
@@ -413,8 +420,10 @@ var TempleAvatarControls = /** @class */ (function () {
                 heldScene.position.add(tv3);
             }
             tv2.setY(0);
-            tv2.normalize();
-            this.avatar.pose.bodyFacing.copy(tv2);
+            if (tv2.lengthSq() > 0.0001) {
+                tv2.normalize();
+                this.avatar.pose.bodyFacing.copy(tv2);
+            }
         }
     };
     TempleAvatarControls.prototype.onUseControl_LookOrAim = function (control, time, isAim) {

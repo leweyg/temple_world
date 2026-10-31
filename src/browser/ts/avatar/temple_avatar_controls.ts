@@ -14,7 +14,7 @@ class ControlSettings {
     static aimAnimDuration = 2.0;
 
     static speedWalk = 1.0;
-    static speedRun = 3.0;
+    static speedFly = 3.0;
 };
 
 class TempleAvatarControls {
@@ -347,7 +347,7 @@ class TempleAvatarControls {
                     if (isHoldingObject) {
                         control.changeMode( ControllerMode.PushingObject );
                     } else {
-                        control.changeMode( ControllerMode.Run );
+                        control.changeMode( ControllerMode.Fly );
                     }
                 } else {
                     control.mode = ControllerMode.Walk;
@@ -388,9 +388,9 @@ class TempleAvatarControls {
 
     onUseControl(control : ControllerStream, time : TempleTime|null) {
         if (control.mode == ControllerMode.Walk) {
-            this.onUseControl_WalkOrRun(control, time, false);
-        } else if (control.mode == ControllerMode.Run) {
-            this.onUseControl_WalkOrRun(control, time, true);
+            this.onUseControl_WalkOrFly(control, time, false);
+        } else if (control.mode == ControllerMode.Fly) {
+            this.onUseControl_WalkOrFly(control, time, true);
         } else if (control.mode == ControllerMode.Look) {
             this.onUseControl_LookOrAim(control, time, false);
         } else if (control.mode == ControllerMode.Aim) {
@@ -416,7 +416,7 @@ class TempleAvatarControls {
     }
 
     
-    onUseControl_WalkOrRun(control:ControllerStream, time:TempleTime|null, isRun:boolean) {
+    onUseControl_WalkOrFly(control:ControllerStream, time:TempleTime|null, isFly:boolean) {
         if (time == null) return;
         const tv1 = this._tv1;
         const tv2 = this._tv2;
@@ -424,11 +424,17 @@ class TempleAvatarControls {
         const tm1 = this._tm1;
         tv1.copy( control.unitCurrent );
         var motion = tv1.length();
-        tv1.set( tv1.x, 0, tv1.y );
-        const localToControl = this.controlSpace; // isRun ? this.controlSpaceFly : this.controlSpace;
-        localToControl.localToWorld(tv1);
+        if (isFly) {
+            // Screen up is negative Y; right flies forward and left flies backward.
+            this.getFlatViewForwardWorld(tv1);
+            tv1.multiplyScalar(control.unitCurrent.x);
+            tv1.setY(-control.unitCurrent.y);
+        } else {
+            tv1.set( tv1.x, 0, tv1.y );
+            this.controlSpace.localToWorld(tv1);
+        }
         tv2.copy(tv1);
-        const baseSpeed = isRun ? ControlSettings.speedRun : ControlSettings.speedWalk
+        const baseSpeed = isFly ? ControlSettings.speedFly : ControlSettings.speedWalk
         tv1.multiplyScalar(baseSpeed * time.dt);
         const minToTurn = 0.1;
         if (motion > minToTurn) {
@@ -443,8 +449,10 @@ class TempleAvatarControls {
                 heldScene.position.add(tv3);
             }
             tv2.setY(0);
-            tv2.normalize();
-            this.avatar.pose.bodyFacing.copy(tv2);
+            if (tv2.lengthSq() > 0.0001) {
+                tv2.normalize();
+                this.avatar.pose.bodyFacing.copy(tv2);
+            }
         }
     }
 

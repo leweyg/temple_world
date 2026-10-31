@@ -23,7 +23,7 @@ class TempleControlsOverlay {
         const isHeld = avatar.focus.held != null;
         if (isHeld != this.prevHeld) {
             this.prevHeld = isHeld;
-            this.controlsOverlayTopLeft!.textContent = (isHeld ? "push" : "glide");
+            this.controlsOverlayTopLeft!.textContent = (isHeld ? "push" : "fly");
             this.controlsOverlayTopRight!.textContent= (isHeld ? "rotate" : "focus");
         }
     }

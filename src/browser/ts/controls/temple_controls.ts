@@ -14,7 +14,7 @@ class ControllerPhase {
 class ControllerMode {
     static None = "None";
     static Walk = "Walk";
-    static Run = "Run";
+    static Fly = "Fly";
     static Look = "Look";
     static Aim = "Aim";
     static RotatingObject = "RotatingObject";

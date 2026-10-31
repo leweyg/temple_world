@@ -16,7 +16,7 @@ var TempleControlsOverlay = /** @class */ (function () {
         var isHeld = avatar.focus.held != null;
         if (isHeld != this.prevHeld) {
             this.prevHeld = isHeld;
-            this.controlsOverlayTopLeft.textContent = (isHeld ? "push" : "glide");
+            this.controlsOverlayTopLeft.textContent = (isHeld ? "push" : "fly");
             this.controlsOverlayTopRight.textContent = (isHeld ? "rotate" : "focus");
         }
     };
