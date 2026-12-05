@@ -34,6 +34,7 @@ class ControllerStream {
     unitCurrent : THREE.Vector3;
     unitLen : number = 0;
 
+    isRelativeLook = false;
     isActive = false;
     isStart = false;
     isEnd = false;
@@ -61,6 +62,7 @@ class ControllerStream {
     }
     resetStream() {
         //console.log("Controller stream reset: " + this.rawId);
+        this.isRelativeLook = false;
         this.isActive = false;
         this.isStart = false;
         this.isEnd = false;

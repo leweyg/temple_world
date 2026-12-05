@@ -6,6 +6,7 @@ import { TempleTime } from '../temple_time.js';
 import { TempleControlsOverlay } from './temple_controls_overlay.js'
 
 class ControlSettings {
+    static mouseLookRadiansPerPixel = 0.002;
     static lookRateUpDown = 0.5
     static lookRateSide = 0.5
     static lookRateAimScalar = 0.25
@@ -458,7 +459,7 @@ class TempleAvatarControls {
 
 
     onUseControl_LookOrAim(control:ControllerStream, time:TempleTime|null, isAim:boolean) {
-        if (time == null) {
+        if (time == null && !control.isRelativeLook) {
             
             // start/stop stuff:
             if (isAim && (control.isStart || control.isEnd)) {
@@ -500,11 +501,15 @@ class TempleAvatarControls {
         const avatarSide = this._tv1;
         avatarSide.copy(this._tvAcross);
         this.controlSpace.localToWorld(avatarSide);
-        const dy = control.unitCurrent.y * time.dt * lookSpeed * -ControlSettings.lookRateUpDown;
+        const dy = control.isRelativeLook
+            ? -control.rawDelta.y * ControlSettings.mouseLookRadiansPerPixel
+            : control.unitCurrent.y * time!.dt * lookSpeed * -ControlSettings.lookRateUpDown;
         tq1.setFromAxisAngle(avatarSide, dy);
         nxtFacing.applyQuaternion(tq1);
 
-        const dx = control.unitCurrent.x * time.dt * lookSpeed * -ControlSettings.lookRateSide;
+        const dx = control.isRelativeLook
+            ? -control.rawDelta.x * ControlSettings.mouseLookRadiansPerPixel
+            : control.unitCurrent.x * time!.dt * lookSpeed * -ControlSettings.lookRateSide;
         tq1.setFromAxisAngle(this._tvUp, dx);
         nxtFacing.applyQuaternion(tq1);
         

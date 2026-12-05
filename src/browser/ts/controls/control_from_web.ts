@@ -1,12 +1,57 @@
 
 import * as THREE from 'three';
-import { ControllerGroup, ControllerStream } from '../controls/temple_controls.js'
-import { bool } from 'three/tsl';
+import { ControllerGroup, ControllerStream, ControllerMode } from '../controls/temple_controls.js'
 
 class ControlFromWeb {
     domElement : HTMLElement;
     controlGroup : ControllerGroup;
     unitRadiusPixels = 100.0;
+    touchIds = new Set<number>();
+    isTwoTouch = false;
+    relativeLook = new ControllerStream();
+
+    get isMouseCaptured():boolean {
+        return document.pointerLockElement === this.domElement;
+    }
+
+    updateInputStatus() {
+        const status = document.getElementById('controls-input-status');
+        if (status) {
+            status.textContent = this.touchIds.size > 0
+                ? (this.isTwoTouch ? '(two touch)' : '(one touch)')
+                : (this.isMouseCaptured ? '(right-click to exit)' : '(right-click to enter)');
+        }
+    }
+
+    async toggleMouseCapture() {
+        try {
+            if (this.isMouseCaptured) {
+                document.exitPointerLock();
+            } else {
+                await this.domElement.requestPointerLock();
+            }
+        } catch (error) {
+            // Lock may be unavailable or denied; the label follows actual lock state.
+            this.updateInputStatus();
+        }
+    }
+
+    onCapturedMouseMove(event:MouseEvent) {
+        if (!this.isMouseCaptured) return;
+        const look = this.relativeLook;
+        look.resetStream();
+        look.mode = ControllerMode.Look;
+        look.isRelativeLook = true;
+        look.rawDelta.set(event.movementX, event.movementY, 0);
+        this.controlGroup.onControllerEvent(look);
+    }
+
+    finishTouch(event:PointerEvent) {
+        this.touchIds.delete(event.pointerId);
+        if (this.touchIds.size === 0) this.isTwoTouch = false;
+        this.updateInputStatus();
+    }
+
     keysId = -222; //"keys";
     keysDirByKey : {[k:string]:THREE.Vector3} = {
         'a':new THREE.Vector3(-1, 0, 0),
@@ -40,7 +85,33 @@ class ControlFromWeb {
         this.listenWithKeyboard( 'keyup', this.onKeyUp, true );
         this.listenWithKeyboard( 'focusout', this.onKeyFocusOut, true );
 
-        this.domElement.addEventListener('contextmenu', ev => ev.preventDefault());
+        this.domElement.addEventListener('contextmenu', ev => {
+            ev.preventDefault();
+            // Touch long-press is not a request for mouse capture.
+            if (this.touchIds.size === 0 && (ev as PointerEvent).pointerType !== 'touch') {
+                void this.toggleMouseCapture();
+            }
+        });
+        this.domElement.addEventListener('dblclick', ev => {
+            ev.preventDefault();
+            if (this.touchIds.size === 0) void this.toggleMouseCapture();
+        });
+        document.addEventListener('mousemove', ev => this.onCapturedMouseMove(ev));
+        document.addEventListener('pointerlockchange', () => {
+            // Clear drag sticks when entering or leaving relative mouse control.
+            for (const stream of [...this.controlGroup.getActives()]) {
+                if (stream.rawId === this.keysId || this.touchIds.has(stream.rawId)) continue;
+                stream.isDown = false;
+                stream.isStart = false;
+                stream.isEnd = true;
+                stream.isGestureDrag = true;
+                this.controlGroup.onControllerEvent(stream);
+                this.controlGroup.endStream(stream);
+            }
+            this.updateInputStatus();
+        });
+        document.addEventListener('pointerlockerror', () => this.updateInputStatus());
+        this.updateInputStatus();
         this.domElement.addEventListener('touchstart', ev => ev.preventDefault());
     }
 
@@ -178,24 +249,34 @@ class ControlFromWeb {
     }
 
     onPointerDown( event:PointerEvent ) {
+        if (event.pointerType === 'mouse' && (event.button !== 0 || this.isMouseCaptured)) return;
+        if (event.pointerType === 'touch') {
+            this.touchIds.add(event.pointerId);
+            if (this.touchIds.size >= 2) this.isTwoTouch = true;
+            this.updateInputStatus();
+        }
         var id = event.pointerId
         var cur = this.ensureStreamById(id);
-        cur.isDown = true;
         this.updateStreamFromPointer(cur, event, true);
+        cur.isDown = true;
         (event.target as HTMLElement).setPointerCapture(event.pointerId);
         this.controlGroup.onControllerEvent(cur);
     }
 
     onPointerMove( event:PointerEvent ) {
+        if (this.isMouseCaptured && event.pointerType === 'mouse') return;
         var id = event.pointerId
-        var cur = this.ensureStreamById(id);
+        var cur = this.findStreamById(id);
+        if (!cur) return;
         this.updateStreamFromPointer(cur, event);
         this.controlGroup.onControllerEvent(cur);
     }
 
     onPointerUp(event:PointerEvent) {
+        this.finishTouch(event);
         var id = event.pointerId
-        var cur = this.ensureStreamById(id);
+        var cur = this.findStreamById(id);
+        if (!cur) return;
         cur.isDown = false;
         this.updateStreamFromPointer(cur, event, false, true);
         this.controlGroup.onControllerEvent(cur);
@@ -203,8 +284,11 @@ class ControlFromWeb {
     }
 
     onPointerDone(event:PointerEvent) {
+        if (event.type !== 'pointercancel' && this.domElement.hasPointerCapture(event.pointerId)) return;
+        this.finishTouch(event);
         var id = event.pointerId
-        var cur = this.ensureStreamById(id);
+        var cur = this.findStreamById(id);
+        if (!cur) return;
         if (cur.isDown || cur.isStart) {
             // continue
         } else {

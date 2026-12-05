@@ -30,6 +30,7 @@ var ControllerStream = /** @class */ (function () {
     function ControllerStream() {
         this.isControllerStream = true;
         this.unitLen = 0;
+        this.isRelativeLook = false;
         this.isActive = false;
         this.isStart = false;
         this.isEnd = false;
@@ -55,6 +56,7 @@ var ControllerStream = /** @class */ (function () {
     }
     ControllerStream.prototype.resetStream = function () {
         //console.log("Controller stream reset: " + this.rawId);
+        this.isRelativeLook = false;
         this.isActive = false;
         this.isStart = false;
         this.isEnd = false;

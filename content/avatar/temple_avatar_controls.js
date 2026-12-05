@@ -4,6 +4,7 @@ import { TempleControlsOverlay } from './temple_controls_overlay.js';
 var ControlSettings = /** @class */ (function () {
     function ControlSettings() {
     }
+    ControlSettings.mouseLookRadiansPerPixel = 0.002;
     ControlSettings.lookRateUpDown = 0.5;
     ControlSettings.lookRateSide = 0.5;
     ControlSettings.lookRateAimScalar = 0.25;
@@ -428,7 +429,7 @@ var TempleAvatarControls = /** @class */ (function () {
     };
     TempleAvatarControls.prototype.onUseControl_LookOrAim = function (control, time, isAim) {
         var _a, _b;
-        if (time == null) {
+        if (time == null && !control.isRelativeLook) {
             // start/stop stuff:
             if (isAim && (control.isStart || control.isEnd)) {
                 time = this.avatar.world.time;
@@ -465,10 +466,14 @@ var TempleAvatarControls = /** @class */ (function () {
         var avatarSide = this._tv1;
         avatarSide.copy(this._tvAcross);
         this.controlSpace.localToWorld(avatarSide);
-        var dy = control.unitCurrent.y * time.dt * lookSpeed * -ControlSettings.lookRateUpDown;
+        var dy = control.isRelativeLook
+            ? -control.rawDelta.y * ControlSettings.mouseLookRadiansPerPixel
+            : control.unitCurrent.y * time.dt * lookSpeed * -ControlSettings.lookRateUpDown;
         tq1.setFromAxisAngle(avatarSide, dy);
         nxtFacing.applyQuaternion(tq1);
-        var dx = control.unitCurrent.x * time.dt * lookSpeed * -ControlSettings.lookRateSide;
+        var dx = control.isRelativeLook
+            ? -control.rawDelta.x * ControlSettings.mouseLookRadiansPerPixel
+            : control.unitCurrent.x * time.dt * lookSpeed * -ControlSettings.lookRateSide;
         tq1.setFromAxisAngle(this._tvUp, dx);
         nxtFacing.applyQuaternion(tq1);
         var facingY = nxtFacing.y;

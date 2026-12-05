@@ -1,7 +1,57 @@
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __generator = (this && this.__generator) || function (thisArg, body) {
+    var _ = { label: 0, sent: function() { if (t[0] & 1) throw t[1]; return t[1]; }, trys: [], ops: [] }, f, y, t, g = Object.create((typeof Iterator === "function" ? Iterator : Object).prototype);
+    return g.next = verb(0), g["throw"] = verb(1), g["return"] = verb(2), typeof Symbol === "function" && (g[Symbol.iterator] = function() { return this; }), g;
+    function verb(n) { return function (v) { return step([n, v]); }; }
+    function step(op) {
+        if (f) throw new TypeError("Generator is already executing.");
+        while (g && (g = 0, op[0] && (_ = 0)), _) try {
+            if (f = 1, y && (t = op[0] & 2 ? y["return"] : op[0] ? y["throw"] || ((t = y["return"]) && t.call(y), 0) : y.next) && !(t = t.call(y, op[1])).done) return t;
+            if (y = 0, t) op = [op[0] & 2, t.value];
+            switch (op[0]) {
+                case 0: case 1: t = op; break;
+                case 4: _.label++; return { value: op[1], done: false };
+                case 5: _.label++; y = op[1]; op = [0]; continue;
+                case 7: op = _.ops.pop(); _.trys.pop(); continue;
+                default:
+                    if (!(t = _.trys, t = t.length > 0 && t[t.length - 1]) && (op[0] === 6 || op[0] === 2)) { _ = 0; continue; }
+                    if (op[0] === 3 && (!t || (op[1] > t[0] && op[1] < t[3]))) { _.label = op[1]; break; }
+                    if (op[0] === 6 && _.label < t[1]) { _.label = t[1]; t = op; break; }
+                    if (t && _.label < t[2]) { _.label = t[2]; _.ops.push(op); break; }
+                    if (t[2]) _.ops.pop();
+                    _.trys.pop(); continue;
+            }
+            op = body.call(thisArg, _);
+        } catch (e) { op = [6, e]; y = 0; } finally { f = t = 0; }
+        if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
+    }
+};
+var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
+    if (pack || arguments.length === 2) for (var i = 0, l = from.length, ar; i < l; i++) {
+        if (ar || !(i in from)) {
+            if (!ar) ar = Array.prototype.slice.call(from, 0, i);
+            ar[i] = from[i];
+        }
+    }
+    return to.concat(ar || Array.prototype.slice.call(from));
+};
 import * as THREE from 'three';
+import { ControllerStream, ControllerMode } from '../controls/temple_controls.js';
 var ControlFromWeb = /** @class */ (function () {
     function ControlFromWeb(domElement, controlGroup) {
+        var _this_1 = this;
         this.unitRadiusPixels = 100.0;
+        this.touchIds = new Set();
+        this.isTwoTouch = false;
+        this.relativeLook = new ControllerStream();
         this.keysId = -222; //"keys";
         this.keysDirByKey = {
             'a': new THREE.Vector3(-1, 0, 0),
@@ -28,9 +78,94 @@ var ControlFromWeb = /** @class */ (function () {
         this.listenWithKeyboard('keydown', this.onKeyDown, true);
         this.listenWithKeyboard('keyup', this.onKeyUp, true);
         this.listenWithKeyboard('focusout', this.onKeyFocusOut, true);
-        this.domElement.addEventListener('contextmenu', function (ev) { return ev.preventDefault(); });
+        this.domElement.addEventListener('contextmenu', function (ev) {
+            ev.preventDefault();
+            // Touch long-press is not a request for mouse capture.
+            if (_this_1.touchIds.size === 0 && ev.pointerType !== 'touch') {
+                void _this_1.toggleMouseCapture();
+            }
+        });
+        this.domElement.addEventListener('dblclick', function (ev) {
+            ev.preventDefault();
+            if (_this_1.touchIds.size === 0)
+                void _this_1.toggleMouseCapture();
+        });
+        document.addEventListener('mousemove', function (ev) { return _this_1.onCapturedMouseMove(ev); });
+        document.addEventListener('pointerlockchange', function () {
+            // Clear drag sticks when entering or leaving relative mouse control.
+            for (var _i = 0, _a = __spreadArray([], _this_1.controlGroup.getActives(), true); _i < _a.length; _i++) {
+                var stream = _a[_i];
+                if (stream.rawId === _this_1.keysId || _this_1.touchIds.has(stream.rawId))
+                    continue;
+                stream.isDown = false;
+                stream.isStart = false;
+                stream.isEnd = true;
+                stream.isGestureDrag = true;
+                _this_1.controlGroup.onControllerEvent(stream);
+                _this_1.controlGroup.endStream(stream);
+            }
+            _this_1.updateInputStatus();
+        });
+        document.addEventListener('pointerlockerror', function () { return _this_1.updateInputStatus(); });
+        this.updateInputStatus();
         this.domElement.addEventListener('touchstart', function (ev) { return ev.preventDefault(); });
     }
+    Object.defineProperty(ControlFromWeb.prototype, "isMouseCaptured", {
+        get: function () {
+            return document.pointerLockElement === this.domElement;
+        },
+        enumerable: false,
+        configurable: true
+    });
+    ControlFromWeb.prototype.updateInputStatus = function () {
+        var status = document.getElementById('controls-input-status');
+        if (status) {
+            status.textContent = this.touchIds.size > 0
+                ? (this.isTwoTouch ? '(two touch)' : '(one touch)')
+                : (this.isMouseCaptured ? '(right-click to exit)' : '(right-click to enter)');
+        }
+    };
+    ControlFromWeb.prototype.toggleMouseCapture = function () {
+        return __awaiter(this, void 0, void 0, function () {
+            var error_1;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0:
+                        _a.trys.push([0, 4, , 5]);
+                        if (!this.isMouseCaptured) return [3 /*break*/, 1];
+                        document.exitPointerLock();
+                        return [3 /*break*/, 3];
+                    case 1: return [4 /*yield*/, this.domElement.requestPointerLock()];
+                    case 2:
+                        _a.sent();
+                        _a.label = 3;
+                    case 3: return [3 /*break*/, 5];
+                    case 4:
+                        error_1 = _a.sent();
+                        // Lock may be unavailable or denied; the label follows actual lock state.
+                        this.updateInputStatus();
+                        return [3 /*break*/, 5];
+                    case 5: return [2 /*return*/];
+                }
+            });
+        });
+    };
+    ControlFromWeb.prototype.onCapturedMouseMove = function (event) {
+        if (!this.isMouseCaptured)
+            return;
+        var look = this.relativeLook;
+        look.resetStream();
+        look.mode = ControllerMode.Look;
+        look.isRelativeLook = true;
+        look.rawDelta.set(event.movementX, event.movementY, 0);
+        this.controlGroup.onControllerEvent(look);
+    };
+    ControlFromWeb.prototype.finishTouch = function (event) {
+        this.touchIds.delete(event.pointerId);
+        if (this.touchIds.size === 0)
+            this.isTwoTouch = false;
+        this.updateInputStatus();
+    };
     ControlFromWeb.prototype.doPreventDefault = function (ev) {
         ev.preventDefault();
     };
@@ -147,30 +282,50 @@ var ControlFromWeb = /** @class */ (function () {
         }
     };
     ControlFromWeb.prototype.onPointerDown = function (event) {
+        if (event.pointerType === 'mouse' && (event.button !== 0 || this.isMouseCaptured))
+            return;
+        if (event.pointerType === 'touch') {
+            this.touchIds.add(event.pointerId);
+            if (this.touchIds.size >= 2)
+                this.isTwoTouch = true;
+            this.updateInputStatus();
+        }
         var id = event.pointerId;
         var cur = this.ensureStreamById(id);
-        cur.isDown = true;
         this.updateStreamFromPointer(cur, event, true);
+        cur.isDown = true;
         event.target.setPointerCapture(event.pointerId);
         this.controlGroup.onControllerEvent(cur);
     };
     ControlFromWeb.prototype.onPointerMove = function (event) {
+        if (this.isMouseCaptured && event.pointerType === 'mouse')
+            return;
         var id = event.pointerId;
-        var cur = this.ensureStreamById(id);
+        var cur = this.findStreamById(id);
+        if (!cur)
+            return;
         this.updateStreamFromPointer(cur, event);
         this.controlGroup.onControllerEvent(cur);
     };
     ControlFromWeb.prototype.onPointerUp = function (event) {
+        this.finishTouch(event);
         var id = event.pointerId;
-        var cur = this.ensureStreamById(id);
+        var cur = this.findStreamById(id);
+        if (!cur)
+            return;
         cur.isDown = false;
         this.updateStreamFromPointer(cur, event, false, true);
         this.controlGroup.onControllerEvent(cur);
         this.controlGroup.endStream(cur);
     };
     ControlFromWeb.prototype.onPointerDone = function (event) {
+        if (event.type !== 'pointercancel' && this.domElement.hasPointerCapture(event.pointerId))
+            return;
+        this.finishTouch(event);
         var id = event.pointerId;
-        var cur = this.ensureStreamById(id);
+        var cur = this.findStreamById(id);
+        if (!cur)
+            return;
         if (cur.isDown || cur.isStart) {
             // continue
         }
