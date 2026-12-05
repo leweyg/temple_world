@@ -9,6 +9,9 @@ class ControlFromWeb {
     touchIds = new Set<number>();
     isTwoTouch = false;
     relativeLook = new ControllerStream();
+    wheelId = -223;
+    wheelStopTimer : ReturnType<typeof setTimeout> | null = null;
+    wheelIdleMilliseconds = 120;
     mouseCapturePending = false;
     mouseCaptureWanted = false;
     suppressCaptureContextMenu = false;
@@ -29,6 +32,7 @@ class ControlFromWeb {
     async toggleMouseCapture() {
         if (this.isMouseCaptured || this.mouseCapturePending) {
             this.mouseCaptureWanted = false;
+            this.stopWheel();
             if (this.isMouseCaptured) document.exitPointerLock();
             return;
         }
@@ -64,6 +68,50 @@ class ControlFromWeb {
         look.isRelativeLook = true;
         look.rawDelta.set(event.movementX, event.movementY, 0);
         this.controlGroup.onControllerEvent(look);
+    }
+
+    onWheel(event:WheelEvent) {
+        if (event.target !== this.domElement && !this.isMouseCaptured) return;
+        // Trackpad pinch gestures are reported as Ctrl+wheel.
+        if (event.ctrlKey) return;
+        event.preventDefault();
+        if (event.deltaX === 0 && event.deltaY === 0) return;
+
+        const existing = this.findStreamById(this.wheelId);
+        const stream = existing || this.controlGroup.beginStream();
+        stream.rawId = this.wheelId;
+        stream.isStart = !existing;
+        stream.isEnd = false;
+        stream.isDown = true;
+        // Use the same lower-left movement stick as WASD, independent of
+        // cursor location, other active sticks, and held-object controls.
+        stream.rawRange.set(1, 1, 0);
+        stream.rawInitial.set(0.25, 0.75, 0);
+        const pixelsPerUnit = event.deltaMode === 1 ? 16
+            : event.deltaMode === 2 ? this.domElement.clientHeight : 1;
+        stream.unitCurrent.set(event.deltaX, event.deltaY, 0)
+            .multiplyScalar(pixelsPerUnit / this.unitRadiusPixels);
+        stream.unitLen = stream.unitCurrent.length();
+        if (stream.unitLen > 1) stream.unitCurrent.normalize();
+        // Apply after clamping so even a full scroll stick moves sixteen times faster.
+        stream.unitCurrent.multiplyScalar(-16);
+        this.controlGroup.onControllerEvent(stream);
+
+        if (this.wheelStopTimer !== null) clearTimeout(this.wheelStopTimer);
+        this.wheelStopTimer = setTimeout(() => this.stopWheel(), this.wheelIdleMilliseconds);
+    }
+
+    stopWheel() {
+        if (this.wheelStopTimer !== null) clearTimeout(this.wheelStopTimer);
+        this.wheelStopTimer = null;
+        const stream = this.findStreamById(this.wheelId);
+        if (!stream) return;
+        stream.isStart = false;
+        stream.isEnd = true;
+        stream.isDown = false;
+        stream.unitCurrent.set(0, 0, 0);
+        this.controlGroup.onControllerEvent(stream);
+        this.controlGroup.endStream(stream);
     }
 
     finishTouch(event:PointerEvent) {
@@ -122,7 +170,13 @@ class ControlFromWeb {
             if (this.touchIds.size === 0) void this.toggleMouseCapture();
         });
         document.addEventListener('mousemove', ev => this.onCapturedMouseMove(ev));
+        document.addEventListener('wheel', ev => this.onWheel(ev), { passive: false });
+        window.addEventListener('blur', () => this.stopWheel());
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.stopWheel();
+        });
         document.addEventListener('pointerlockchange', () => {
+            this.stopWheel();
             this.mouseCapturePending = false;
             if (this.isMouseCaptured && !this.mouseCaptureWanted) {
                 document.exitPointerLock();

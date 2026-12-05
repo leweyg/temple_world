@@ -52,6 +52,9 @@ var ControlFromWeb = /** @class */ (function () {
         this.touchIds = new Set();
         this.isTwoTouch = false;
         this.relativeLook = new ControllerStream();
+        this.wheelId = -223;
+        this.wheelStopTimer = null;
+        this.wheelIdleMilliseconds = 120;
         this.mouseCapturePending = false;
         this.mouseCaptureWanted = false;
         this.suppressCaptureContextMenu = false;
@@ -101,7 +104,14 @@ var ControlFromWeb = /** @class */ (function () {
                 void _this_1.toggleMouseCapture();
         });
         document.addEventListener('mousemove', function (ev) { return _this_1.onCapturedMouseMove(ev); });
+        document.addEventListener('wheel', function (ev) { return _this_1.onWheel(ev); }, { passive: false });
+        window.addEventListener('blur', function () { return _this_1.stopWheel(); });
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden)
+                _this_1.stopWheel();
+        });
         document.addEventListener('pointerlockchange', function () {
+            _this_1.stopWheel();
             _this_1.mouseCapturePending = false;
             if (_this_1.isMouseCaptured && !_this_1.mouseCaptureWanted) {
                 document.exitPointerLock();
@@ -154,6 +164,7 @@ var ControlFromWeb = /** @class */ (function () {
                     case 0:
                         if (this.isMouseCaptured || this.mouseCapturePending) {
                             this.mouseCaptureWanted = false;
+                            this.stopWheel();
                             if (this.isMouseCaptured)
                                 document.exitPointerLock();
                             return [2 /*return*/];
@@ -198,6 +209,54 @@ var ControlFromWeb = /** @class */ (function () {
         look.isRelativeLook = true;
         look.rawDelta.set(event.movementX, event.movementY, 0);
         this.controlGroup.onControllerEvent(look);
+    };
+    ControlFromWeb.prototype.onWheel = function (event) {
+        var _this_1 = this;
+        if (event.target !== this.domElement && !this.isMouseCaptured)
+            return;
+        // Trackpad pinch gestures are reported as Ctrl+wheel.
+        if (event.ctrlKey)
+            return;
+        event.preventDefault();
+        if (event.deltaX === 0 && event.deltaY === 0)
+            return;
+        var existing = this.findStreamById(this.wheelId);
+        var stream = existing || this.controlGroup.beginStream();
+        stream.rawId = this.wheelId;
+        stream.isStart = !existing;
+        stream.isEnd = false;
+        stream.isDown = true;
+        // Use the same lower-left movement stick as WASD, independent of
+        // cursor location, other active sticks, and held-object controls.
+        stream.rawRange.set(1, 1, 0);
+        stream.rawInitial.set(0.25, 0.75, 0);
+        var pixelsPerUnit = event.deltaMode === 1 ? 16
+            : event.deltaMode === 2 ? this.domElement.clientHeight : 1;
+        stream.unitCurrent.set(event.deltaX, event.deltaY, 0)
+            .multiplyScalar(pixelsPerUnit / this.unitRadiusPixels);
+        stream.unitLen = stream.unitCurrent.length();
+        if (stream.unitLen > 1)
+            stream.unitCurrent.normalize();
+        // Apply after clamping so even a full scroll stick moves sixteen times faster.
+        stream.unitCurrent.multiplyScalar(-16);
+        this.controlGroup.onControllerEvent(stream);
+        if (this.wheelStopTimer !== null)
+            clearTimeout(this.wheelStopTimer);
+        this.wheelStopTimer = setTimeout(function () { return _this_1.stopWheel(); }, this.wheelIdleMilliseconds);
+    };
+    ControlFromWeb.prototype.stopWheel = function () {
+        if (this.wheelStopTimer !== null)
+            clearTimeout(this.wheelStopTimer);
+        this.wheelStopTimer = null;
+        var stream = this.findStreamById(this.wheelId);
+        if (!stream)
+            return;
+        stream.isStart = false;
+        stream.isEnd = true;
+        stream.isDown = false;
+        stream.unitCurrent.set(0, 0, 0);
+        this.controlGroup.onControllerEvent(stream);
+        this.controlGroup.endStream(stream);
     };
     ControlFromWeb.prototype.finishTouch = function (event) {
         this.touchIds.delete(event.pointerId);

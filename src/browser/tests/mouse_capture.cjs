@@ -23,14 +23,21 @@ function setup() {
     const canvas = Object.assign(target(), {
         style: {}, requestPointerLock() { requests++; },
     });
-    const context = vm.createContext({THREE, document, console, canvas});
+    const window = target();
+    const timers = new Map();
+    let timerId = 0;
+    const context = vm.createContext({THREE, document, window, console, canvas,
+        setTimeout(fn) {timers.set(++timerId, fn); return timerId;},
+        clearTimeout(id) {timers.delete(id);},
+    });
     for (const file of ['code/cachealloc', 'controls/temple_controls', 'controls/control_from_web']) {
         const code = fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
             .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
         vm.runInContext(code, context);
     }
     const input = vm.runInContext('new ControlFromWeb(canvas, new ControllerGroup())', context);
-    return {document, canvas, input, label, get requests() {return requests;}, get exits() {return exits;},
+    return {document, canvas, input, label, window,
+        expireTimers() {for (const fn of [...timers.values()]) fn();}, get requests() {return requests;}, get exits() {return exits;},
         menu() {document.fire('contextmenu', {target: canvas, pointerType: 'mouse'});},
         press(props = {}) {document.fire('mousedown', {target: canvas, button: 2, ...props});},
         lock() {document.pointerLockElement = canvas; document.fire('pointerlockchange');},
@@ -62,5 +69,31 @@ function setup() {
     const denied = setup(); denied.canvas.requestPointerLock = () => Promise.reject(new Error('Denied'));
     denied.menu(); await new Promise(resolve => setImmediate(resolve)); assert.equal(denied.input.mouseCapturePending, false);
     assert.equal(denied.label.textContent, '(right-click to enter)');
+    // Wheel input is a temporary independent movement stick.
+    const wheel = setup();
+    const wheelEvent = (props = {}) => wheel.document.fire('wheel', {
+        target: wheel.canvas, deltaX: 0, deltaY: -50, deltaMode: 0, ...props,
+    });
+    assert.equal(wheelEvent({target: {}}).defaultPrevented, undefined);
+    assert.equal(wheelEvent({ctrlKey: true}).defaultPrevented, undefined);
+    assert.equal(wheel.input.controlGroup.getActives().length, 0);
+    assert.equal(wheelEvent().defaultPrevented, true);
+    const stick = wheel.input.findStreamById(wheel.input.wheelId);
+    assert.equal(stick.unitCurrent.y, 8); assert.equal(stick.isDown, true);
+    wheelEvent({deltaX: 50, deltaY: 0}); assert.equal(stick.unitCurrent.x, -8);
+    assert.equal(Math.abs(stick.unitCurrent.y), 0); assert.equal(stick.isStart, false);
+    wheelEvent({deltaY: 3, deltaMode: 1}); assert.equal(stick.unitCurrent.y, -7.68);
+    wheel.canvas.clientHeight = 600;
+    wheelEvent({deltaY: 1, deltaMode: 2}); assert.equal(stick.unitCurrent.y, -16);
+    wheelEvent({deltaX: 1000, deltaY: 1000}); assert(Math.abs(stick.unitCurrent.length() - 16) < 1e-9);
+    wheel.expireTimers(); assert.equal(wheel.input.controlGroup.getActives().length, 0);
+    wheelEvent(); wheel.window.fire('blur'); assert.equal(wheel.input.controlGroup.getActives().length, 0);
+    wheel.menu(); wheel.lock(); wheelEvent({target: {}});
+    assert(wheel.input.findStreamById(wheel.input.wheelId));
+    wheel.press(); assert.equal(wheel.input.controlGroup.getActives().length, 0);
+    wheel.unlock(); wheel.expireTimers();
+    wheelEvent(); wheel.document.hidden = true; wheel.document.fire('visibilitychange');
+    assert.equal(wheel.input.controlGroup.getActives().length, 0);
+    console.log('PASS: wheel directions, units, limits, idle/focus/capture cleanup and gesture scope');
     console.log('PASS: capture exit, delayed/duplicate menus, button chords, Ctrl-click, pending cancellation, Escape and failures');
 })().catch(error => {console.error(error); process.exitCode = 1;});
