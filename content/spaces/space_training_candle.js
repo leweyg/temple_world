@@ -120,8 +120,9 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         if (options.tall) {
             var wax = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.45, 24), new THREE.MeshStandardMaterial({ color: 0xa52c25, roughness: 0.8 }));
             wax.name = 'Red candle body';
-            wax.userData.cameraCollision = true;
-            wax.visible = false; // Keep mesh raycasting/collision, hide only the rendered body.
+            wax.userData.cameraCollision = false;
+            wax.raycast = function () { };
+            wax.visible = false; // Temporarily disable the body; the offering plate remains solid.
             wax.position.y = 0.305;
             _this.sceneRoot.add(wax);
             _this.geometries.push(wax.geometry);

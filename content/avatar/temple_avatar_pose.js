@@ -31,7 +31,6 @@ var TempleAvatarPose = /** @class */ (function () {
         this.cameraClampOffset = new THREE.Vector3();
         this.previousCameraOffset = null;
         this.cameraCollision = new TempleCameraCollision();
-        this.previousCameraWorld = null;
         this.cameraCollisionInnerRadiusScale = 0.3;
         this.cameraCollisionDuration = 0.3;
         this.cameraCollisionReleaseDuration = 0.3;
@@ -84,7 +83,6 @@ var TempleAvatarPose = /** @class */ (function () {
         this.viewFovScale = 1;
         this.cameraClampMode = null;
         this.previousCameraOffset = null;
-        this.previousCameraWorld = null;
         this.cameraClampOffset.set(0, 0, 0);
         this.collisionDistance = { value: 1, velocity: 0 };
         this.collisionFraming = { value: 0, velocity: 0 };
@@ -207,12 +205,11 @@ var TempleAvatarPose = /** @class */ (function () {
         var radius = this.cameraCollision.radius * this.cameraCollisionInnerRadiusScale;
         // Framing and easing change the sweep direction. Validate their final
         // result, rather than relying on the earlier depth plane alone.
+        // Always anchor clearance to the current head. Sweeping from last
+        // frame's eye can pin it on the wrong side of geometry as the avatar
+        // moves, preventing the orbit from following the character.
         var safe = this.cameraCollision.sweep(origin, desired, scene, ignored, radius);
-        if (this.previousCameraWorld) {
-            safe = this.cameraCollision.sweep(this.previousCameraWorld, safe, scene, ignored, radius);
-        }
         camera.position.copy(camera.parent ? camera.parent.worldToLocal(safe.clone()) : safe);
-        this.previousCameraWorld = safe.clone();
     };
     TempleAvatarPose.prototype.limitCameraCollisionDepth = function (camera, origin, target, direction) {
         var position = camera.parent ? camera.parent.localToWorld(camera.position.clone()) : camera.position.clone();

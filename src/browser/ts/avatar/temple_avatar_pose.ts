@@ -39,7 +39,6 @@ class TempleAvatarPose {
     private cameraClampOffset = new THREE.Vector3();
     private previousCameraOffset: THREE.Vector3 | null = null;
     private cameraCollision = new TempleCameraCollision();
-    private previousCameraWorld: THREE.Vector3 | null = null;
     cameraCollisionInnerRadiusScale = 0.3;
     cameraCollisionDuration = 0.3;
     cameraCollisionReleaseDuration = 0.3;
@@ -89,7 +88,6 @@ class TempleAvatarPose {
         this.viewFovScale = 1;
         this.cameraClampMode = null;
         this.previousCameraOffset = null;
-        this.previousCameraWorld = null;
         this.cameraClampOffset.set(0, 0, 0);
         this.collisionDistance = {value: 1, velocity: 0};
         this.collisionFraming = {value: 0, velocity: 0};
@@ -225,12 +223,11 @@ class TempleAvatarPose {
         const radius = this.cameraCollision.radius * this.cameraCollisionInnerRadiusScale;
         // Framing and easing change the sweep direction. Validate their final
         // result, rather than relying on the earlier depth plane alone.
-        let safe = this.cameraCollision.sweep(origin, desired, scene, ignored, radius);
-        if (this.previousCameraWorld) {
-            safe = this.cameraCollision.sweep(this.previousCameraWorld, safe, scene, ignored, radius);
-        }
+        // Always anchor clearance to the current head. Sweeping from last
+        // frame's eye can pin it on the wrong side of geometry as the avatar
+        // moves, preventing the orbit from following the character.
+        const safe = this.cameraCollision.sweep(origin, desired, scene, ignored, radius);
         camera.position.copy(camera.parent ? camera.parent.worldToLocal(safe.clone()) : safe);
-        this.previousCameraWorld = safe.clone();
     }
 
     private limitCameraCollisionDepth(camera: THREE.Object3D, origin: THREE.Vector3,

@@ -161,16 +161,26 @@ clearancePose.validateCameraClearance(clearanceEye);
 assert(clearanceEye.position.distanceTo(new THREE.Vector3(0, 1, 3)) < 1e-8,
     'camera can move away after ceiling contact');
 
-// Both radial orbit endpoints are safe, but the between-frame motion crosses
-// a thin wall. The temporal sweep must catch it.
+// After contact, walking past an obstacle must carry the camera with the
+// current character instead of pinning it to a previous world-space eye.
 ceilingScene.remove(ceiling);
 const divider = new THREE.Mesh(new THREE.PlaneGeometry(2, 4), new THREE.MeshBasicMaterial());
 divider.rotation.y = Math.PI / 2;
 divider.position.set(0, 1, 4);
 ceilingScene.add(divider);
-clearancePose.previousCameraWorld = new THREE.Vector3(-2, 1, 4);
+clearancePose.bodyPos.set(-2, 0, 4);
 clearanceEye.position.set(2, 1, 4);
 clearancePose.validateCameraClearance(clearanceEye);
-assert(clearanceEye.position.x <= -innerRadius + 1e-8,
-    'fast movement cannot tunnel between otherwise-clear orbit endpoints');
-console.log('PASS: post-framing ceiling clearance, fast camera motion and moving away from contact');
+assert(clearanceEye.position.x <= -innerRadius + 1e-8, 'initial obstacle contact limits eye');
+clearancePose.bodyPos.set(2, 0, 0);
+clearanceEye.position.set(2, 1, 4);
+clearancePose.validateCameraClearance(clearanceEye);
+assert(clearanceEye.position.distanceTo(new THREE.Vector3(2, 1, 4)) < 1e-8,
+    'camera follows the character onto a clear orbit after contact');
+for (let i = 1; i <= 10; i++) {
+    clearancePose.bodyPos.x = 2 + i;
+    clearanceEye.position.set(2 + i, 1, 4);
+    clearancePose.validateCameraClearance(clearanceEye);
+    assert.equal(clearanceEye.position.x, clearancePose.bodyPos.x);
+}
+console.log('PASS: post-framing ceiling clearance and camera follows walking character after contact');
