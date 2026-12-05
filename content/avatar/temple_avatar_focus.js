@@ -53,6 +53,11 @@ var TempleAvatarFocus = /** @class */ (function () {
             if (this.held)
                 this.held.doFocusedChanged(this.held == newHeld, this.held == newCentered);
             this.held = newHeld;
+            if (newHeld === null || newHeld === void 0 ? void 0 : newHeld.isOrbitAnchor) {
+                var anchor = this.heldScene();
+                if (anchor)
+                    this.avatar.pose.beginOrbit(anchor);
+            }
             if (this.held)
                 this.held.doFocusedChanged(this.held == newHeld, this.held == newCentered);
         }

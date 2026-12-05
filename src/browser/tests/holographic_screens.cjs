@@ -58,6 +58,7 @@ function bearing() {
         .applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()).invert());
 }
 const before = bearing();
+assert(Math.hypot(before.x, before.y) < 1e-8, 'holding centers a screen picked off-axis');
 const initialBody = pose.bodyPos.clone();
 for (const delta of [{x: 70, y: 0}, {x: 0, y: -250}, {x: -20, y: 30}]) {
     avatar.controls.onUseControl_LookOrAim({isRelativeLook: true, rawDelta: delta}, null, false);
@@ -68,7 +69,35 @@ assert(pose.bodyPos.distanceTo(initialBody) > 0.1, 'viewer moves instead of the 
 assert(screen.matrixWorld.equals(screenMatrix), 'screen transform stays fixed');
 pose.applyToCamera(time);
 assert(bearing().distanceTo(before) < 1e-8, 'orbit remains stable on a subsequent frame without input');
-avatar.controls.onUseControl_WalkOrFly({unitCurrent: new THREE.Vector3(1, 0, 0)}, {dt: 0.1}, true);
+const eyeBeforeFlight = avatar.view.cameraThree.getWorldPosition(new THREE.Vector3());
+avatar.controls.onUseControl_WalkOrFly({unitCurrent: new THREE.Vector3(1, -0.5, 0)}, {dt: 0.1}, true);
+time.dt = time.realDt = 1 / 60;
+pose.applyToCamera(time);
+assert(Math.hypot(bearing().x, bearing().y) < 1e-8, 'forward and vertical flight keep the screen centered');
+assert(avatar.view.cameraThree.getWorldPosition(new THREE.Vector3()).distanceTo(eyeBeforeFlight) > 0.1,
+    'centering does not cancel flight movement');
+pose.bodyPos.x += 0.4;
+avatar.controls.onUseControl_LookOrAim({isRelativeLook: true, rawDelta: {x: 12, y: 8}}, null, false);
+pose.applyToCamera(time);
+assert(Math.hypot(bearing().x, bearing().y) < 1e-8, 'simultaneous translation and look stay centered');
+const settledEye = avatar.view.cameraThree.getWorldPosition(new THREE.Vector3());
+pose.viewFovScale = 0.61;
+for (let frame = 0; frame < 120; frame++) {
+    pose.applyToCamera(time);
+    assert(Math.hypot(bearing().x, bearing().y) < 1e-8, 'camera easing and zoom cannot drift off target');
+}
+assert(avatar.view.cameraThree.getWorldPosition(new THREE.Vector3()).distanceTo(settledEye) < 1e-8,
+    'camera easing does not introduce orbit movement');
+const obstacle = new THREE.Mesh(new THREE.SphereGeometry(0.4), new THREE.MeshBasicMaterial());
+obstacle.position.copy(pose.bodyPos).add(new THREE.Vector3(0, pose.viewUpHeadHeight, 0)).lerp(settledEye, 0.5);
+world.worldScene.add(obstacle);
+pose.applyToCamera(time);
+assert(avatar.view.cameraThree.getWorldPosition(new THREE.Vector3()).distanceTo(settledEye) > 0.1,
+    'held orbit still responds to camera collision');
+assert(Math.hypot(bearing().x, bearing().y) < 1e-8, 'collision correction also preserves centering');
+obstacle.removeFromParent();
+obstacle.geometry.dispose();
+obstacle.material.dispose();
 assert(screen.matrixWorld.equals(screenMatrix), 'flying does not carry the screen');
 avatar.controls.startHeldObjectPositionAnimation(screen, new THREE.Vector3(99, 99, 99), 0);
 avatar.controls.startHeldObjectRotationAnimation(screen, new THREE.Quaternion(), 0);
@@ -79,4 +108,4 @@ const releasedPosition = pose.bodyPos.clone();
 avatar.controls.onUseControl_LookOrAim({isRelativeLook: true, rawDelta: {x: 20, y: 0}}, null, false);
 pose.applyToCamera(time);
 assert(pose.bodyPos.equals(releasedPosition), 'release restores ordinary look without orbiting');
-console.log('PASS: screen picking, independent focus opacity, fixed anchors, queued 3D orbit, flight and release');
+console.log('PASS: screen picking, opacity, orbit, continuous centering through flight/look/zoom/easing, and release');

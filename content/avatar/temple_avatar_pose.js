@@ -41,6 +41,7 @@ var TempleAvatarPose = /** @class */ (function () {
         this.collisionFraming = { value: 0, velocity: 0 };
         this.orbitCameraPosition = null;
         this.orbitAnchor = null;
+        this.orbitBodyPosition = null;
         this._cv1 = new THREE.Vector3();
         this._tv1 = new THREE.Vector3();
         this._tv2 = new THREE.Vector3();
@@ -50,8 +51,16 @@ var TempleAvatarPose = /** @class */ (function () {
         this._tm1 = new THREE.Matrix4();
         this.viewFacing.normalize();
     }
+    TempleAvatarPose.prototype.beginOrbit = function (anchor) {
+        if (this.orbitAnchor === anchor)
+            return;
+        this.orbitAnchor = anchor;
+        this.orbitCameraPosition = this.avatar.view.cameraThree.getWorldPosition(new THREE.Vector3());
+        this.orbitBodyPosition = this.avatar.world.worldScene.localToWorld(this.bodyPos.clone());
+    };
     TempleAvatarPose.prototype.orbitViewAround = function (anchor, viewDelta) {
         var _a, _b;
+        this.beginOrbit(anchor);
         var camera = this.avatar.view.cameraThree;
         var center = anchor.getWorldPosition(new THREE.Vector3());
         var parentRotation = (_b = (_a = camera.parent) === null || _a === void 0 ? void 0 : _a.getWorldQuaternion(new THREE.Quaternion())) !== null && _b !== void 0 ? _b : new THREE.Quaternion();
@@ -152,6 +161,15 @@ var TempleAvatarPose = /** @class */ (function () {
         controlSpace.position.set(0, 0, 0);
     };
     TempleAvatarPose.prototype.applyToCamera = function (time) {
+        var _a, _b;
+        var held = (_a = this.avatar.focus) === null || _a === void 0 ? void 0 : _a.heldScene();
+        if ((_b = held === null || held === void 0 ? void 0 : held.userData.field) === null || _b === void 0 ? void 0 : _b.isOrbitAnchor)
+            this.beginOrbit(held);
+        else {
+            this.orbitAnchor = null;
+            this.orbitCameraPosition = null;
+            this.orbitBodyPosition = null;
+        }
         var camPos = this._tv1;
         var extra = this._tv2;
         camPos.copy(this.bodyPos);
@@ -193,14 +211,16 @@ var TempleAvatarPose = /** @class */ (function () {
         this.easeClampedCamera(camScene, clampMode, time);
         var collisionLimit = null;
         var world = this.avatar.world;
-        if (world === null || world === void 0 ? void 0 : world.worldScene) {
+        // Anchored eyes get their final clearance check after orbit placement;
+        // an earlier push-in would incorrectly translate the body to undo it.
+        if ((world === null || world === void 0 ? void 0 : world.worldScene) && !this.orbitAnchor) {
             var origin_1 = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0));
             world.worldScene.localToWorld(origin_1);
             var desired = camScene.parent ? camScene.parent.localToWorld(camScene.position.clone()) : camScene.position.clone();
             var ignored = [this.avatar.scene];
-            var held = this.avatar.focus.heldScene();
-            if (held)
-                ignored.push(held);
+            var held_1 = this.avatar.focus.heldScene();
+            if (held_1)
+                ignored.push(held_1);
             var safe = this.cameraCollision.sweep(origin_1, desired, world.worldScene, ignored);
             var distance = origin_1.distanceTo(desired);
             var fraction = distance > 1e-6 ? Math.min(1, origin_1.distanceTo(safe) / distance) : 1;
@@ -229,20 +249,37 @@ var TempleAvatarPose = /** @class */ (function () {
             this.limitCameraCollisionDepth(camScene, collisionLimit.origin, collisionLimit.target, collisionLimit.direction);
         }
         if (this.orbitCameraPosition && this.avatar.focus.heldScene() === this.orbitAnchor) {
+            // Carry walking/flying/lift deltas into the persistent orbit eye.
+            // Camera framing and easing must not become unintended movement.
+            var bodyWorld = world.worldScene.localToWorld(this.bodyPos.clone());
+            if (this.orbitBodyPosition) {
+                this.orbitCameraPosition.add(bodyWorld.clone().sub(this.orbitBodyPosition));
+            }
             var desired = camScene.parent
                 ? camScene.parent.worldToLocal(this.orbitCameraPosition.clone()) : this.orbitCameraPosition;
             var currentWorld = camScene.parent
                 ? camScene.parent.localToWorld(camScene.position.clone()) : camScene.position.clone();
-            var bodyWorld = world.worldScene.localToWorld(this.bodyPos.clone());
             bodyWorld.add(this.orbitCameraPosition.clone().sub(currentWorld));
             this.bodyPos.copy(world.worldScene.worldToLocal(bodyWorld));
             this.avatar.scene.position.copy(this.bodyPos);
             camScene.position.copy(desired);
         }
-        this.orbitCameraPosition = null;
-        this.orbitAnchor = null;
         if (world === null || world === void 0 ? void 0 : world.worldScene)
             this.validateCameraClearance(camScene);
+        if (this.orbitAnchor && this.orbitCameraPosition) {
+            // Aim after all movement and collision corrections, on every frame.
+            // This also centers a screen picked near its edge instead of keeping
+            // that initial off-center bearing for the rest of the hold.
+            var center = this.orbitAnchor.getWorldPosition(new THREE.Vector3());
+            if (camScene.getWorldPosition(new THREE.Vector3()).distanceToSquared(center) > 1e-8) {
+                camScene.lookAt(center);
+                camScene.rotateZ(this.viewRoll);
+                this.viewFacing.set(0, 0, -1).applyQuaternion(camScene.quaternion).normalize();
+                this.adjustCameraForViewFacing();
+            }
+            this.orbitCameraPosition.copy(camScene.getWorldPosition(new THREE.Vector3()));
+            this.orbitBodyPosition = world.worldScene.localToWorld(this.bodyPos.clone());
+        }
         this.previousCameraOffset = camScene.position.clone().sub(this.bodyPos);
         camRaw.updateProjectionMatrix();
         view.postCameraMoved();
