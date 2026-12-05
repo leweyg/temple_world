@@ -61,6 +61,33 @@ pose.applySpawn(spawn);
 pose.applyToCamera(time);
 assert(Math.abs(camera.position.y - 1.318) < 1e-10, 'saved starting camera remains unchanged at base FOV');
 
+// Downward orbit has a ceiling at 80% of its previous maximum height.
+const ceilingHeight = (pose.viewOffset.y + pose.viewDistanceBase * 0.7) * 0.8;
+for (const altitude of [0, 3]) {
+    pose.bodyPos.y = altitude;
+    pose.viewFacing.set(0, -0.7, -Math.sqrt(1 - 0.7 * 0.7));
+    pose.adjustCameraForViewFacing();
+    for (const scale of [1, 0.805, 0.61, 1]) {
+        pose.viewFovScale = scale;
+        for (let frame = 0; frame < 120; frame++) {
+            pose.applyToCamera(time);
+            assert(Math.abs(camera.position.y - (altitude + ceilingHeight)) < 1e-10);
+            assert(Math.abs(headScreenY() - referenceScreenY) < 1e-9,
+                'ceiling-clamped downward view preserves head screen plane through zoom');
+        }
+    }
+}
+// An unclamped downward view retains its original orbit positioning.
+pose.viewFacing.set(0, -0.2, -Math.sqrt(0.96));
+pose.adjustCameraForViewFacing();
+pose.applyToCamera(time);
+const ordinaryOrbit = pose.bodyPos.clone().add(pose.viewOffset)
+    .addScaledVector(pose.viewFacing, -pose.viewDistanceAdjusted);
+assert(camera.position.distanceTo(ordinaryOrbit) < 1e-10);
+pose.applySpawn(spawn);
+pose.applyToCamera(time);
+assert(Math.abs(camera.position.y - 1.318) < 1e-10, 'ceiling leaves starting view unchanged');
+
 // Focus zoom eases symmetrically and lands exactly at both endpoints.
 camera.fov = 40;
 pose.viewFovScale = 0.61;

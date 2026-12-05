@@ -17,6 +17,7 @@ class TempleAvatarPose {
     viewFacing = new THREE.Vector3(0,-0.25,-1.0);
     viewDistanceBase = 7.0;
     viewMinimumHeight = TempleAvatarBody.sphereRadius * 2;
+    viewCeilingFraction = 0.8;
     // Head center is five radii above the base; frame 0.61 radius above its center.
     viewUpHeadHeight = TempleAvatarBody.sphereRadius * (5 + 0.61);
     private headScreenY = -0.6;
@@ -110,8 +111,13 @@ class TempleAvatarPose {
         extra.normalize();
         extra.multiplyScalar(-this.viewDistanceAdjusted);
         camPos.add(extra);
-        // Keep the eye at least one body-sphere diameter above the avatar base.
-        camPos.y = Math.max(camPos.y, this.bodyPos.y + this.viewMinimumHeight);
+        // Bound the eye relative to the character, including while elevated.
+        // Downward look uses the full orbit radius; controls limit facing Y to 0.7.
+        const ceilingHeight = Math.max(this.viewMinimumHeight,
+            (this.viewOffset.y + this.viewDistanceBase * 0.7) * this.viewCeilingFraction);
+        const ceilingClamped = camPos.y > this.bodyPos.y + ceilingHeight;
+        camPos.y = THREE.MathUtils.clamp(camPos.y,
+            this.bodyPos.y + this.viewMinimumHeight, this.bodyPos.y + ceilingHeight);
 
         var view = this.avatar.view;
         var camScene = view.cameraThree;
@@ -132,8 +138,8 @@ class TempleAvatarPose {
         const zoomEase = zoomT * zoomT * (3 - 2 * zoomT);
         camRaw.fov = THREE.MathUtils.lerp(this.viewFovStart, nextFov, zoomEase);
         if (zoomT < 1 && this.viewFovStart !== nextFov) time.requestUpdate();
-        if (this.viewFacing.y > 0) {
-            this.frameHeadForFov(camRaw);
+        if (this.viewFacing.y > 0 || ceilingClamped) {
+            this.frameHeadForFov(camRaw, ceilingHeight);
             // Upward views can bring the camera closer than the original 1m near plane.
             camRaw.near = Math.min(camRaw.near, 0.05);
         }
@@ -142,7 +148,7 @@ class TempleAvatarPose {
         view.postCameraMoved();
     }
 
-    private frameHeadForFov(camera: THREE.PerspectiveCamera) {
+    private frameHeadForFov(camera: THREE.PerspectiveCamera, ceilingHeight: number) {
         const head = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0));
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -152,10 +158,14 @@ class TempleAvatarPose {
         if (Math.abs(plane.y) < 1e-6) return;
         const horizontal = camera.position.clone().sub(head).setY(0);
         let drop = (plane.x * horizontal.x + plane.z * horizontal.z) / plane.y;
-        const availableDrop = this.viewUpHeadHeight - this.viewMinimumHeight;
-        if (drop > availableDrop) {
-            horizontal.multiplyScalar(availableDrop / drop);
-            drop = availableDrop;
+        const boundedDrop = THREE.MathUtils.clamp(drop,
+            this.viewUpHeadHeight - ceilingHeight,
+            this.viewUpHeadHeight - this.viewMinimumHeight);
+        if (boundedDrop !== drop) {
+            // At either height limit, adjust horizontal distance to preserve
+            // the head's screen plane instead of letting it drift with pitch/FOV.
+            horizontal.multiplyScalar(boundedDrop / drop);
+            drop = boundedDrop;
         }
         camera.position.copy(head).add(horizontal);
         camera.position.y = head.y - drop;
