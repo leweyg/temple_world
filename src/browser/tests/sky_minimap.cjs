@@ -35,13 +35,18 @@ assert.equal(map.hologram.userData.cameraCollision, false);
 const hits = [];
 map.hologramMesh.raycast(new THREE.Raycaster(), hits);
 assert.equal(hits.length, 0);
-assert(map.hologramMaterial.fragmentShader.includes('if (gridShade < 0.1) discard;'));
+assert(map.hologramMaterial.fragmentShader.includes('radius >= uHologramCropRadius || gridShade < 0.1'));
+assert.equal(map.hologramHeading.scale.x, 0.006 * 4, 'terrain zooms fourfold');
+assert.equal(map.hologramMaterial.uniforms.uHologramCropRadius.value, 0.675, 'crop retains original radius');
+assert(map.hologramMaterial.fragmentShader.includes('length(vHologramOffset)'), 'crop uses a 3D sphere');
 for (const yaw of [0, 0.7, Math.PI / 2, Math.PI]) {
     player.x += 2;
     camera.position.set(10 + yaw, 2, 15);
     look(45, yaw);
     assert(Math.abs(map.hologramMaterial.uniforms.uHologramOpacity.value - 0.8) < 1e-10);
     const playerInTerrain = map.mesh.worldToLocal(player.clone());
+    assert(map.hologramMaterial.uniforms.uHologramCenter.value.distanceTo(playerInTerrain) < 1e-9,
+        'spherical crop tracks the player while turning and moving');
     const mapPlayerWorld = map.hologramMesh.localToWorld(playerInTerrain);
     const mapCenterWorld = map.hologram.getWorldPosition(new THREE.Vector3());
     const mapUp = new THREE.Vector3(0, 1, 0).transformDirection(map.hologramMesh.matrixWorld);

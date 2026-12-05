@@ -14,6 +14,9 @@ class TempleSpaceMapBuilder {
     private hologramMaterial: THREE.ShaderMaterial | null = null;
     hologramDistance = 4;
     hologramScale = 0.006;
+    hologramZoom = 4;
+    // Original map half-width (225 * 0.006 / 2), independent of zoom.
+    hologramCropRadius = 0.675;
 
     updateHologram(camera: THREE.Camera, playerWorld: THREE.Vector3) {
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
@@ -31,7 +34,7 @@ class TempleSpaceMapBuilder {
             // Preserve world gravity rather than tilting terrain toward the eye.
             this.hologram.add(tilt);
             this.hologramHeading = new THREE.Group();
-            this.hologramHeading.scale.setScalar(this.hologramScale);
+            this.hologramHeading.scale.setScalar(this.hologramScale * this.hologramZoom);
             tilt.add(this.hologramHeading);
             this.hologramMaterial = (this.mainMaterial as THREE.ShaderMaterial).clone();
             this.hologramMaterial.uniforms.displacementTexture.value = this.texture;
@@ -61,6 +64,11 @@ class TempleSpaceMapBuilder {
         this.mesh.updateWorldMatrix(true, false);
         const localPlayer = this.mesh.worldToLocal(playerWorld.clone());
         this.hologramMesh!.position.copy(localPlayer).multiplyScalar(-1);
+        const mapScale = this.hologramScale * this.hologramZoom;
+        this.hologramHeading!.scale.setScalar(mapScale);
+        this.hologramMaterial!.uniforms.uHologramCenter.value.copy(localPlayer);
+        this.hologramMaterial!.uniforms.uHologramScale.value = mapScale;
+        this.hologramMaterial!.uniforms.uHologramCropRadius.value = this.hologramCropRadius;
         const heading = Math.atan2(-forward.x, -forward.z);
         // Cancel camera pitch/roll while retaining its yaw. The map stays
         // ahead of the eye, but terrain up remains world up.
@@ -159,6 +167,9 @@ class TempleSpaceMapBuilder {
 
         const vertexShader = vertexConsts + `
     uniform sampler2D displacementTexture;
+    uniform vec3 uHologramCenter;
+    uniform float uHologramScale;
+    varying vec3 vHologramOffset;
     uniform float uTime;
     uniform float uHologram;
     varying vec2 vUv;
@@ -175,6 +186,7 @@ class TempleSpaceMapBuilder {
         vec3 displaceDir = vec3(0,1,0); // normal; 
         vec3 displacedPosition = position + displaceDir * displacementFactor;
         
+        vHologramOffset = (displacedPosition - uHologramCenter) * uHologramScale;
         vec4 worldPos = modelMatrix * vec4(displacedPosition, 1.0);
         vWorldPos = uHologram > 0.5
             ? displacedPosition + vec3(0.0, 0.0, ${this.startOffsetZ}) : worldPos.xyz;
@@ -185,6 +197,8 @@ class TempleSpaceMapBuilder {
     uniform sampler2D displacementTexture;
     uniform float uHologram;
     uniform float uHologramOpacity;
+    uniform float uHologramCropRadius;
+    varying vec3 vHologramOffset;
     varying vec2 vUv;
     varying vec3 vWorldPos;
 
@@ -249,8 +263,10 @@ class TempleSpaceMapBuilder {
         gridSample gsample = gridSampleForPixel();
         float gridShade = gridShadeFromWorldPos(gsample);
         if (uHologram > 0.5) {
-            if (gridShade < 0.1) discard;
-            gl_FragColor = vec4(0.45, 0.9, 1.0, gridShade * uHologramOpacity);
+            float radius = length(vHologramOffset);
+            if (radius >= uHologramCropRadius || gridShade < 0.1) discard;
+            float edgeFade = 1.0 - smoothstep(uHologramCropRadius * 0.94, uHologramCropRadius, radius);
+            gl_FragColor = vec4(0.45, 0.9, 1.0, gridShade * uHologramOpacity * edgeFade);
             return;
         }
         float lightShade = lightingForGridSample(gsample);
@@ -264,7 +280,10 @@ class TempleSpaceMapBuilder {
                 displacementTexture: { value: this.texture },
                 uTime: { value: 0.0 },
                 uHologram: { value: 0.0 },
-                uHologramOpacity: { value: 0.0 }
+                uHologramOpacity: { value: 0.0 },
+                uHologramCenter: { value: new THREE.Vector3() },
+                uHologramScale: { value: 1.0 },
+                uHologramCropRadius: { value: this.hologramCropRadius }
             },
             vertexShader: vertexShader,
             fragmentShader: fragmentShader,
