@@ -67,6 +67,7 @@ var ControlFromWeb = /** @class */ (function () {
         this.mouseCaptureWanted = false;
         this.suppressCaptureContextMenu = false;
         this.suppressCaptureDoubleClick = false;
+        this.hasClicked = false;
         this.rightClickExitCount = 0;
         this.rightClickExitPending = false;
         this.keysId = -222; //"keys";
@@ -190,7 +191,7 @@ var ControlFromWeb = /** @class */ (function () {
             status.textContent = this.touchIds.size > 0
                 ? (this.isTwoTouch ? '(two touch)' : '(one touch)')
                 : (this.rightClickExitCount >= 2 ? ''
-                    : (this.isMouseCaptured ? '(right-click to exit)' : '(right-click to enter)'));
+                    : (this.isMouseCaptured ? '(right-click to exit)' : (this.hasClicked ? '(hold to focus)' : '')));
         }
     };
     ControlFromWeb.prototype.toggleMouseCapture = function () {
@@ -229,6 +230,10 @@ var ControlFromWeb = /** @class */ (function () {
         });
     };
     ControlFromWeb.prototype.onMouseDown = function (event) {
+        if (event.button === 0 || event.button === 2) {
+            this.hasClicked = true;
+            this.updateInputStatus();
+        }
         this.suppressCaptureContextMenu = false;
         if (event.button === 0 && !event.ctrlKey
             && (event.target === this.domElement || this.isMouseCaptured)) {
@@ -269,6 +274,8 @@ var ControlFromWeb = /** @class */ (function () {
     };
     ControlFromWeb.prototype.onSecondaryAction = function (fromMouseDown) {
         if (fromMouseDown === void 0) { fromMouseDown = true; }
+        this.hasClicked = true;
+        this.updateInputStatus();
         // One action per physical right-click, even if contextmenu arrives later.
         this.suppressCaptureContextMenu = fromMouseDown;
         // Input-level escape ladder: drop first, release capture on the next

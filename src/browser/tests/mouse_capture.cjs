@@ -65,13 +65,19 @@ function setup() {
     };
 }
 (async () => {
+    for (const button of [0, 2]) {
+        const firstClick = setup();
+        assert.equal(firstClick.label.textContent, '', 'enter hint is hidden before first click');
+        firstClick.press({button});
+        assert.equal(firstClick.label.textContent, '(hold to focus)', 'either mouse button enables hint');
+    }
     const learned = setup();
     learned.menu(); learned.lock(); learned.unlock(); // Escape is not a learned right-click exit.
     assert.equal(learned.input.rightClickExitCount, 0);
     for (let count = 1; count <= 2; count++) {
         learned.press(); learned.lock(); learned.press(); learned.menu(); learned.unlock(); learned.menu();
         assert.equal(learned.input.rightClickExitCount, count);
-        assert.equal(learned.label.textContent, count === 2 ? '' : '(right-click to enter)');
+        assert.equal(learned.label.textContent, count === 2 ? '' : '(hold to focus)');
     }
     learned.press(); learned.lock();
     assert.equal(learned.label.textContent, '', 'both capture hints disappear after two exits');
@@ -184,21 +190,21 @@ function setup() {
     }
     // Contextmenu arriving before asynchronous unlock also cannot re-enter.
     const s = setup(); s.menu(); s.lock(); s.press(); s.menu();
-    assert.equal(s.exits, 1); s.unlock(); assert.equal(s.label.textContent, '(right-click to enter)');
+    assert.equal(s.exits, 1); s.unlock(); assert.equal(s.label.textContent, '(hold to focus)');
     // Secondary pointerdown must not suppress the mousedown exit event.
     const event = s.canvas.fire('pointerdown', {pointerType: 'mouse', button: 2});
     assert.equal(event.defaultPrevented, undefined);
     // Cancel an outstanding request, including legacy APIs returning void.
     const pending = setup(); pending.menu(); pending.press(); pending.menu();
     assert.equal(pending.requests, 1); pending.lock(); assert.equal(pending.exits, 1);
-    pending.unlock(); assert.equal(pending.label.textContent, '(right-click to enter)');
+    pending.unlock(); assert.equal(pending.label.textContent, '(hold to focus)');
     // Escape and lock errors leave capture available for a later gesture.
     const escape = setup(); escape.menu(); escape.lock(); escape.unlock(); escape.menu();
     assert.equal(escape.requests, 2); escape.document.fire('pointerlockerror');
     assert.equal(escape.input.mouseCapturePending, false); escape.menu(); assert.equal(escape.requests, 3);
     const denied = setup(); denied.canvas.requestPointerLock = () => Promise.reject(new Error('Denied'));
     denied.menu(); await new Promise(resolve => setImmediate(resolve)); assert.equal(denied.input.mouseCapturePending, false);
-    assert.equal(denied.label.textContent, '(right-click to enter)');
+    assert.equal(denied.label.textContent, '(hold to focus)');
     // Wheel input is a temporary independent movement stick.
     const wheel = setup();
     const wheelEvent = (props = {}) => wheel.document.fire('wheel', {
