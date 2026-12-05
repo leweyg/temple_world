@@ -100,4 +100,27 @@ controls._flyLiftFrom = 0;
 controls._flyLiftTarget = 1;
 controls._flyLiftStartTime = 0;
 checkCarry(() => controls.updateFlyLift({timeVirtualCurrent: 1.5}));
-console.log('Shuzzle occupancy and carry-control checks passed');
+// Goal cells color outlines but never become solid occupancy or contacts.
+const goal = puzzle.scene.getObjectByName('ShuzzleGoal');
+assert.equal(puzzle.goalCells.size, 12);
+const goalHits = [];
+goal.raycast(new THREE.Raycaster(), goalHits);
+assert.equal(goalHits.length, 0);
+const heldBlock = puzzle.blocks[2];
+heldBlock.sceneRoot.quaternion.identity();
+heldBlock.setPosition(new THREE.Vector3(1, 0, 0));
+function outlineColors() {
+    const attr = puzzle.occupancyLines.geometry.attributes.color;
+    const result = [];
+    for (let i = 0; i < attr.count; i += 24) {
+        result.push(new THREE.Color(attr.getX(i), attr.getY(i), attr.getZ(i)).getHex());
+    }
+    return result;
+}
+assert.deepEqual(outlineColors(), [0x33dd66, 0xffaa33, 0x33dd66],
+    'each occupied cell is colored by its own goal membership');
+heldBlock.setPosition(new THREE.Vector3(8, 0, 0));
+assert.deepEqual(outlineColors(), [0xffaa33, 0xffaa33, 0xffaa33],
+    'moving out of the goal restores orange');
+assert(!puzzle.occupiedCells.has('0,0,0'), 'empty goal cells are not occupied');
+console.log('Shuzzle occupancy, carry-control and goal checks passed');

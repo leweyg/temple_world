@@ -9,7 +9,11 @@ class SpaceAltarShuzzleInstance {
     blocks : SpaceAltarShuzzleBlock[] = [];
     // Integer cell centers in puzzle-local coordinates, independent of block rotation.
     occupiedCells = new Map<string, THREE.Vector3>();
+    // Goal membership is separate from solid-block occupancy.
+    goalCells = new Set<string>();
     occupancyLines: THREE.LineSegments;
+    private goalOutlineColor = new THREE.Color(0x33dd66);
+    private occupiedOutlineColor = new THREE.Color(0xffaa33);
     private voxelEdges: THREE.BufferAttribute;
 
     isSpaceAltarShuzzleInstance : boolean = true;
@@ -30,7 +34,7 @@ class SpaceAltarShuzzleInstance {
         edges.dispose();
         this.occupancyLines = new THREE.LineSegments(
             new THREE.BufferGeometry(),
-            new THREE.LineBasicMaterial({ color: 0xffdd55, depthTest: true,
+            new THREE.LineBasicMaterial({ vertexColors: true, depthTest: true,
                 depthWrite: false, transparent: true, opacity: 0.8 })
         );
         this.occupancyLines.name = 'ShuzzleOccupiedVoxels';
@@ -39,7 +43,18 @@ class SpaceAltarShuzzleInstance {
         this.occupancyLines.raycast = () => {};
         this.scene.add(this.occupancyLines);
 
-        var goal = this.sceneFromMesh(resData.Board.Goal.Mesh);
+        const goalData = resData.Board.Goal;
+        const goal = this.sceneFromMesh(goalData.Mesh);
+        goal.name = 'ShuzzleGoal';
+        // Contacts use raycasting for both focus and world collision.
+        goal.raycast = () => {};
+        if (goalData.Center) {
+            goal.position.set(goalData.Center.x, goalData.Center.y, goalData.Center.z);
+        }
+        for (const box of goalData.Boxes) {
+            const cell = new THREE.Vector3(box.x, box.y, box.z).add(goal.position).round();
+            this.goalCells.add(`${cell.x},${cell.y},${cell.z}`);
+        }
         this.scene.add(goal);
 
         const resBlocks = resData.Board.Blocks;
@@ -78,9 +93,14 @@ class SpaceAltarShuzzleInstance {
             }
         }
         const positions = new Float32Array(outlinedCells.size * this.voxelEdges.count * 3);
+        const colors = new Float32Array(positions.length);
         let offset = 0;
-        outlinedCells.forEach(cell => {
+        outlinedCells.forEach((cell, key) => {
+            const color = this.goalCells.has(key) ? this.goalOutlineColor : this.occupiedOutlineColor;
             for (let i = 0; i < this.voxelEdges.count; i++) {
+                colors[offset] = color.r;
+                colors[offset + 1] = color.g;
+                colors[offset + 2] = color.b;
                 positions[offset++] = cell.x + this.voxelEdges.getX(i);
                 positions[offset++] = cell.y + this.voxelEdges.getY(i);
                 positions[offset++] = cell.z + this.voxelEdges.getZ(i);
@@ -88,6 +108,7 @@ class SpaceAltarShuzzleInstance {
         });
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geometry.computeBoundingSphere();
         this.occupancyLines.geometry.dispose();
         this.occupancyLines.geometry = geometry;
