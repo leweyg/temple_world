@@ -34,11 +34,11 @@ pose.bodyPos.x += 1;
 pose.applyToAvatarAll(time);
 assert(Math.abs(camera.position.x - 1.177) < 1e-10, 'camera still follows normal movement');
 
-const torsoScreenY = () => {
+const headScreenY = () => {
     camera.updateMatrixWorld(true);
-    return pose.bodyPos.clone().add(new THREE.Vector3(0, 0.5, 0)).project(camera).y;
+    return pose.bodyPos.clone().add(new THREE.Vector3(0, (5 + 0.61) / 6, 0)).project(camera).y;
 };
-const referenceScreenY = torsoScreenY();
+const referenceScreenY = headScreenY();
 for (const degrees of [15, 25, 35, 44]) {
     const pitch = THREE.MathUtils.degToRad(degrees);
     pose.viewFacing.set(0, Math.sin(pitch), -Math.cos(pitch));
@@ -47,16 +47,16 @@ for (const degrees of [15, 25, 35, 44]) {
         pose.viewFovScale = scale;
         for (let frame = 0; frame < 120; frame++) {
             pose.applyToCamera(time);
-            assert(Math.abs(torsoScreenY() - referenceScreenY) < 1e-9,
-                'torso screen plane stays fixed through upward angles and animated FOV');
+            assert(Math.abs(headScreenY() - referenceScreenY) < 1e-9,
+                'head screen plane stays fixed through upward angles and animated FOV');
             assert(camera.position.y >= pose.bodyPos.y + 1 / 3 - 1e-10);
         }
     }
 }
 pose.bodyPos.y = 3;
 pose.applyToCamera(time);
-assert(Math.abs(torsoScreenY() - referenceScreenY) < 1e-9, 'framing follows avatar elevation');
-assert(camera.near <= 0.05, 'close upward camera does not clip the torso with a 1m near plane');
+assert(Math.abs(headScreenY() - referenceScreenY) < 1e-9, 'framing follows avatar elevation');
+assert(camera.near <= 0.05, 'close upward camera does not clip the head with a 1m near plane');
 pose.applySpawn(spawn);
 pose.applyToCamera(time);
 assert(Math.abs(camera.position.y - 1.318) < 1e-10, 'saved starting camera remains unchanged at base FOV');

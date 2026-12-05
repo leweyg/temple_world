@@ -9,8 +9,9 @@ var TempleAvatarPose = /** @class */ (function () {
         this.viewFacing = new THREE.Vector3(0, -0.25, -1.0);
         this.viewDistanceBase = 7.0;
         this.viewMinimumHeight = TempleAvatarBody.sphereRadius * 2;
-        this.viewUpTorsoHeight = TempleAvatarBody.sphereRadius * 3;
-        this.torsoScreenY = -0.6;
+        // Head center is five radii above the base; frame 0.61 radius above its center.
+        this.viewUpHeadHeight = TempleAvatarBody.sphereRadius * (5 + 0.61);
+        this.headScreenY = -0.6;
         this.viewDistanceAdjusted = this.viewDistanceBase;
         this.viewFovScale = 1.0;
         this.viewRoll = 0;
@@ -54,11 +55,11 @@ var TempleAvatarPose = /** @class */ (function () {
         // preserve both positions, including rounding in the debug readouts.
         this.viewOffset.set(cameraPosition.x, cameraPosition.y, cameraPosition.z)
             .sub(this.bodyPos).addScaledVector(this.viewFacing, this.viewDistanceAdjusted);
-        var torsoInCamera = new THREE.Vector3(position.x, position.y + this.viewUpTorsoHeight, position.z)
+        var headInCamera = new THREE.Vector3(position.x, position.y + this.viewUpHeadHeight, position.z)
             .sub(new THREE.Vector3(cameraPosition.x, cameraPosition.y, cameraPosition.z))
             .applyQuaternion(new THREE.Quaternion().setFromEuler(rotation).invert());
-        if (torsoInCamera.z < -0.001) {
-            this.torsoScreenY = torsoInCamera.y / (-torsoInCamera.z * Math.tan(THREE.MathUtils.degToRad(this.viewFovBase / 2)));
+        if (headInCamera.z < -0.001) {
+            this.headScreenY = headInCamera.y / (-headInCamera.z * Math.tan(THREE.MathUtils.degToRad(this.viewFovBase / 2)));
         }
         this.viewFovScale = 1;
     };
@@ -116,31 +117,31 @@ var TempleAvatarPose = /** @class */ (function () {
         if (zoomT < 1 && this.viewFovStart !== nextFov)
             time.requestUpdate();
         if (this.viewFacing.y > 0) {
-            this.frameTorsoForFov(camRaw);
+            this.frameHeadForFov(camRaw);
             // Upward views can bring the camera closer than the original 1m near plane.
             camRaw.near = Math.min(camRaw.near, 0.05);
         }
         camRaw.updateProjectionMatrix();
         view.postCameraMoved();
     };
-    TempleAvatarPose.prototype.frameTorsoForFov = function (camera) {
-        var torso = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpTorsoHeight, 0));
+    TempleAvatarPose.prototype.frameHeadForFov = function (camera) {
+        var head = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0));
         var forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
         var up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-        var screenSlope = this.torsoScreenY * Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
-        // (up - screenSlope * forward) dot (torso - eye) = 0.
+        var screenSlope = this.headScreenY * Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
+        // (up - screenSlope * forward) dot (head - eye) = 0.
         var plane = up.addScaledVector(forward, -screenSlope);
         if (Math.abs(plane.y) < 1e-6)
             return;
-        var horizontal = camera.position.clone().sub(torso).setY(0);
+        var horizontal = camera.position.clone().sub(head).setY(0);
         var drop = (plane.x * horizontal.x + plane.z * horizontal.z) / plane.y;
-        var availableDrop = this.viewUpTorsoHeight - this.viewMinimumHeight;
+        var availableDrop = this.viewUpHeadHeight - this.viewMinimumHeight;
         if (drop > availableDrop) {
             horizontal.multiplyScalar(availableDrop / drop);
             drop = availableDrop;
         }
-        camera.position.copy(torso).add(horizontal);
-        camera.position.y = torso.y - drop;
+        camera.position.copy(head).add(horizontal);
+        camera.position.y = head.y - drop;
     };
     TempleAvatarPose.prototype.applyFacingAsRotation = function (scene, facing) {
         this._tm1.lookAt(this._tvZero, facing, this._tvUp);
@@ -152,11 +153,11 @@ var TempleAvatarPose = /** @class */ (function () {
         var viewY = this.viewFacing.y;
         if (viewY >= 0.0) {
             // Shorten the orbit as pitch rises, then keep the eye near the
-            // middle body sphere's plane instead of dropping to the camera floor.
+            // head reference plane instead of dropping to the camera floor.
             dist *= Math.sqrt(1.0 - viewY);
             if (viewY > 0) {
-                var torsoHeight = Math.max(this.viewMinimumHeight, this.viewUpTorsoHeight);
-                var availableDrop = Math.max(0, this.viewOffset.y - torsoHeight);
+                var headHeight = Math.max(this.viewMinimumHeight, this.viewUpHeadHeight);
+                var availableDrop = Math.max(0, this.viewOffset.y - headHeight);
                 dist = Math.min(dist, availableDrop / viewY);
             }
         }

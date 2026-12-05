@@ -17,8 +17,9 @@ class TempleAvatarPose {
     viewFacing = new THREE.Vector3(0,-0.25,-1.0);
     viewDistanceBase = 7.0;
     viewMinimumHeight = TempleAvatarBody.sphereRadius * 2;
-    viewUpTorsoHeight = TempleAvatarBody.sphereRadius * 3;
-    private torsoScreenY = -0.6;
+    // Head center is five radii above the base; frame 0.61 radius above its center.
+    viewUpHeadHeight = TempleAvatarBody.sphereRadius * (5 + 0.61);
+    private headScreenY = -0.6;
     viewDistanceAdjusted = this.viewDistanceBase;
     viewFovScale = 1.0;
     viewRoll = 0;
@@ -59,11 +60,11 @@ class TempleAvatarPose {
         // preserve both positions, including rounding in the debug readouts.
         this.viewOffset.set(cameraPosition.x, cameraPosition.y, cameraPosition.z)
             .sub(this.bodyPos).addScaledVector(this.viewFacing, this.viewDistanceAdjusted);
-        const torsoInCamera = new THREE.Vector3(position.x, position.y + this.viewUpTorsoHeight, position.z)
+        const headInCamera = new THREE.Vector3(position.x, position.y + this.viewUpHeadHeight, position.z)
             .sub(new THREE.Vector3(cameraPosition.x, cameraPosition.y, cameraPosition.z))
             .applyQuaternion(new THREE.Quaternion().setFromEuler(rotation).invert());
-        if (torsoInCamera.z < -0.001) {
-            this.torsoScreenY = torsoInCamera.y / (-torsoInCamera.z * Math.tan(THREE.MathUtils.degToRad(this.viewFovBase / 2)));
+        if (headInCamera.z < -0.001) {
+            this.headScreenY = headInCamera.y / (-headInCamera.z * Math.tan(THREE.MathUtils.degToRad(this.viewFovBase / 2)));
         }
         this.viewFovScale = 1;
     }
@@ -132,7 +133,7 @@ class TempleAvatarPose {
         camRaw.fov = THREE.MathUtils.lerp(this.viewFovStart, nextFov, zoomEase);
         if (zoomT < 1 && this.viewFovStart !== nextFov) time.requestUpdate();
         if (this.viewFacing.y > 0) {
-            this.frameTorsoForFov(camRaw);
+            this.frameHeadForFov(camRaw);
             // Upward views can bring the camera closer than the original 1m near plane.
             camRaw.near = Math.min(camRaw.near, 0.05);
         }
@@ -141,23 +142,23 @@ class TempleAvatarPose {
         view.postCameraMoved();
     }
 
-    private frameTorsoForFov(camera: THREE.PerspectiveCamera) {
-        const torso = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpTorsoHeight, 0));
+    private frameHeadForFov(camera: THREE.PerspectiveCamera) {
+        const head = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0));
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-        const screenSlope = this.torsoScreenY * Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
-        // (up - screenSlope * forward) dot (torso - eye) = 0.
+        const screenSlope = this.headScreenY * Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
+        // (up - screenSlope * forward) dot (head - eye) = 0.
         const plane = up.addScaledVector(forward, -screenSlope);
         if (Math.abs(plane.y) < 1e-6) return;
-        const horizontal = camera.position.clone().sub(torso).setY(0);
+        const horizontal = camera.position.clone().sub(head).setY(0);
         let drop = (plane.x * horizontal.x + plane.z * horizontal.z) / plane.y;
-        const availableDrop = this.viewUpTorsoHeight - this.viewMinimumHeight;
+        const availableDrop = this.viewUpHeadHeight - this.viewMinimumHeight;
         if (drop > availableDrop) {
             horizontal.multiplyScalar(availableDrop / drop);
             drop = availableDrop;
         }
-        camera.position.copy(torso).add(horizontal);
-        camera.position.y = torso.y - drop;
+        camera.position.copy(head).add(horizontal);
+        camera.position.y = head.y - drop;
     }
 
     _tvZero = new THREE.Vector3();
@@ -175,11 +176,11 @@ class TempleAvatarPose {
         const viewY = this.viewFacing.y;
         if (viewY >= 0.0) {
             // Shorten the orbit as pitch rises, then keep the eye near the
-            // middle body sphere's plane instead of dropping to the camera floor.
+            // head reference plane instead of dropping to the camera floor.
             dist *= Math.sqrt(1.0 - viewY);
             if (viewY > 0) {
-                const torsoHeight = Math.max(this.viewMinimumHeight, this.viewUpTorsoHeight);
-                const availableDrop = Math.max(0, this.viewOffset.y - torsoHeight);
+                const headHeight = Math.max(this.viewMinimumHeight, this.viewUpHeadHeight);
+                const availableDrop = Math.max(0, this.viewOffset.y - headHeight);
                 dist = Math.min(dist, availableDrop / viewY);
             }
         } else {
