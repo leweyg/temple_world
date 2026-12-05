@@ -52,6 +52,9 @@ var ControlFromWeb = /** @class */ (function () {
         this.touchIds = new Set();
         this.isTwoTouch = false;
         this.relativeLook = new ControllerStream();
+        this.mouseFocusId = -224;
+        this.mouseFocusPosition = new THREE.Vector2();
+        this.spaceDown = false;
         this.wheelId = -223;
         this.wheelStopTimer = null;
         this.wheelIdleMilliseconds = 120;
@@ -85,6 +88,10 @@ var ControlFromWeb = /** @class */ (function () {
         this.listenWithKeyboard('keyup', this.onKeyUp, true);
         this.listenWithKeyboard('focusout', this.onKeyFocusOut, true);
         document.addEventListener('mousedown', function (ev) { return _this_1.onMouseDown(ev); }, true);
+        document.addEventListener('mouseup', function (ev) {
+            if (ev.button === 0)
+                _this_1.stopMouseFocus();
+        });
         document.addEventListener('contextmenu', function (ev) {
             if (ev.target !== _this_1.domElement && !_this_1.isMouseCaptured && !_this_1.suppressCaptureContextMenu)
                 return;
@@ -105,12 +112,13 @@ var ControlFromWeb = /** @class */ (function () {
         });
         document.addEventListener('mousemove', function (ev) { return _this_1.onCapturedMouseMove(ev); });
         document.addEventListener('wheel', function (ev) { return _this_1.onWheel(ev); }, { passive: false });
-        window.addEventListener('blur', function () { return _this_1.stopWheel(); });
+        window.addEventListener('blur', function () { return _this_1.clearDesktopInput(); });
         document.addEventListener('visibilitychange', function () {
             if (document.hidden)
-                _this_1.stopWheel();
+                _this_1.clearDesktopInput();
         });
         document.addEventListener('pointerlockchange', function () {
+            _this_1.stopMouseFocus(true);
             _this_1.stopWheel();
             _this_1.mouseCapturePending = false;
             if (_this_1.isMouseCaptured && !_this_1.mouseCaptureWanted) {
@@ -165,6 +173,7 @@ var ControlFromWeb = /** @class */ (function () {
                         if (this.isMouseCaptured || this.mouseCapturePending) {
                             this.mouseCaptureWanted = false;
                             this.stopWheel();
+                            this.stopMouseFocus(true);
                             if (this.isMouseCaptured)
                                 document.exitPointerLock();
                             return [2 /*return*/];
@@ -191,6 +200,23 @@ var ControlFromWeb = /** @class */ (function () {
     };
     ControlFromWeb.prototype.onMouseDown = function (event) {
         this.suppressCaptureContextMenu = false;
+        if (event.button === 0 && !event.ctrlKey
+            && (event.target === this.domElement || this.isMouseCaptured)) {
+            event.preventDefault();
+            if (!this.findStreamById(this.mouseFocusId)) {
+                var stream = this.controlGroup.beginStream();
+                stream.rawId = this.mouseFocusId;
+                stream.isStart = true;
+                stream.isDown = true;
+                stream.rawRange.set(1, 1, 0);
+                stream.rawInitial.set(0.75, 0.25, 0); // focus quadrant
+                stream.unitCurrent.set(0, 0, 0);
+                this.mouseFocusPosition.set(event.clientX, event.clientY);
+                this.controlGroup.onControllerEvent(stream);
+                stream.isStart = false;
+            }
+            return;
+        }
         var isSecondary = event.button === 2 || (event.button === 0 && event.ctrlKey);
         if (!isSecondary || (!this.isMouseCaptured && !this.mouseCapturePending))
             return;
@@ -200,12 +226,55 @@ var ControlFromWeb = /** @class */ (function () {
         this.suppressCaptureContextMenu = true;
         void this.toggleMouseCapture();
     };
+    ControlFromWeb.prototype.stopMouseFocus = function (cancelled) {
+        if (cancelled === void 0) { cancelled = false; }
+        var stream = this.findStreamById(this.mouseFocusId);
+        if (!stream)
+            return;
+        stream.isDown = false;
+        stream.isStart = false;
+        stream.isEnd = true;
+        stream.isGestureTap = !stream.isGestureDrag;
+        // Losing capture/focus must not pick up or drop an object.
+        if (cancelled)
+            stream.mode = ControllerMode.None;
+        this.controlGroup.onControllerEvent(stream);
+        this.controlGroup.endStream(stream);
+    };
+    ControlFromWeb.prototype.setSpaceDown = function (down) {
+        this.spaceDown = down;
+        for (var _i = 0, _a = [this.keysId, this.wheelId]; _i < _a.length; _i++) {
+            var id = _a[_i];
+            var stream = this.findStreamById(id);
+            if (!stream || stream.isButton)
+                continue;
+            stream.isFlying = down;
+            stream.mode = down ? ControllerMode.Fly : ControllerMode.Walk;
+            stream.isStart = false;
+            this.controlGroup.onControllerEvent(stream);
+        }
+    };
     ControlFromWeb.prototype.onCapturedMouseMove = function (event) {
+        var focus = this.findStreamById(this.mouseFocusId);
+        if (focus) {
+            var dx = this.isMouseCaptured ? event.movementX : event.clientX - this.mouseFocusPosition.x;
+            var dy = this.isMouseCaptured ? event.movementY : event.clientY - this.mouseFocusPosition.y;
+            this.mouseFocusPosition.set(event.clientX, event.clientY);
+            focus.rawLengthPath += Math.hypot(dx, dy);
+            focus.isGestureDrag = focus.rawLengthPath > 30;
+            if (!this.isMouseCaptured || focus.mode === ControllerMode.RotatingObject) {
+                focus.unitCurrent.x += dx / this.unitRadiusPixels;
+                focus.unitCurrent.y += dy / this.unitRadiusPixels;
+                focus.unitCurrent.clampLength(0, 1);
+                this.controlGroup.onControllerEvent(focus);
+                return;
+            }
+        }
         if (!this.isMouseCaptured)
             return;
         var look = this.relativeLook;
         look.resetStream();
-        look.mode = ControllerMode.Look;
+        look.mode = focus ? ControllerMode.Aim : ControllerMode.Look;
         look.isRelativeLook = true;
         look.rawDelta.set(event.movementX, event.movementY, 0);
         this.controlGroup.onControllerEvent(look);
@@ -223,6 +292,7 @@ var ControlFromWeb = /** @class */ (function () {
         var existing = this.findStreamById(this.wheelId);
         var stream = existing || this.controlGroup.beginStream();
         stream.rawId = this.wheelId;
+        stream.isFlying = this.spaceDown;
         stream.isStart = !existing;
         stream.isEnd = false;
         stream.isDown = true;
@@ -273,10 +343,9 @@ var ControlFromWeb = /** @class */ (function () {
         var _this = this;
         function pointerCallback(ev) {
             // Canceling pointerdown suppresses compatibility mouse events.
-            // Secondary presses must reach the document-level exit handler.
+            // Mouse presses must reach the document-level focus/exit handlers.
             var pointer = ev;
-            if (!(name === 'pointerdown' && pointer.pointerType === 'mouse'
-                && (pointer.button === 2 || (pointer.button === 0 && pointer.ctrlKey)))) {
+            if (!(name === 'pointerdown' && pointer.pointerType === 'mouse')) {
                 ev.preventDefault();
             }
             callback(ev);
@@ -386,7 +455,7 @@ var ControlFromWeb = /** @class */ (function () {
         }
     };
     ControlFromWeb.prototype.onPointerDown = function (event) {
-        if (event.pointerType === 'mouse' && (event.button !== 0 || event.ctrlKey || this.isMouseCaptured))
+        if (event.pointerType === 'mouse')
             return;
         if (event.pointerType === 'touch') {
             this.touchIds.add(event.pointerId);
@@ -485,6 +554,7 @@ var ControlFromWeb = /** @class */ (function () {
             cur.isStart = (isAnyDown && (!wasAnyDown));
             cur.isEnd = ((!isAnyDown) && wasAnyDown);
             cur.isButton = isButton;
+            cur.isFlying = this.spaceDown;
             cur.rawCurrent.set(0, 0, 0);
             if (!isButton) {
                 for (var k in this.keysDown) {
@@ -512,24 +582,33 @@ var ControlFromWeb = /** @class */ (function () {
         }
     };
     ControlFromWeb.prototype.onKeyDown = function (event) {
+        if (event.code === 'Space' || event.key === ' ') {
+            this.setSpaceDown(true);
+            return;
+        }
         var id = event.key;
         this.updateKeyState(id, true);
     };
     ControlFromWeb.prototype.onKeyUp = function (event) {
+        if (event.code === 'Space' || event.key === ' ') {
+            this.setSpaceDown(false);
+            return;
+        }
         var id = event.key;
         this.updateKeyState(id, false);
     };
+    ControlFromWeb.prototype.clearDesktopInput = function () {
+        this.stopMouseFocus(true);
+        this.stopWheel();
+        for (var _i = 0, _a = Object.keys(this.keysDown); _i < _a.length; _i++) {
+            var key = _a[_i];
+            if (this.keysDown[key])
+                this.updateKeyState(key, false);
+        }
+        this.setSpaceDown(false);
+    };
     ControlFromWeb.prototype.onKeyFocusOut = function (event) {
-        var didChange = null;
-        for (var k in this.keysDown) {
-            if (this.keysDown[k]) {
-                this.keysDown[k] = false;
-                didChange = k;
-            }
-        }
-        if (didChange) {
-            this.updateKeyState(event.key, false, true);
-        }
+        this.clearDesktopInput();
     };
     return ControlFromWeb;
 }());

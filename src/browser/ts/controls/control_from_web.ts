@@ -9,6 +9,9 @@ class ControlFromWeb {
     touchIds = new Set<number>();
     isTwoTouch = false;
     relativeLook = new ControllerStream();
+    mouseFocusId = -224;
+    mouseFocusPosition = new THREE.Vector2();
+    spaceDown = false;
     wheelId = -223;
     wheelStopTimer : ReturnType<typeof setTimeout> | null = null;
     wheelIdleMilliseconds = 120;
@@ -33,6 +36,7 @@ class ControlFromWeb {
         if (this.isMouseCaptured || this.mouseCapturePending) {
             this.mouseCaptureWanted = false;
             this.stopWheel();
+            this.stopMouseFocus(true);
             if (this.isMouseCaptured) document.exitPointerLock();
             return;
         }
@@ -51,6 +55,23 @@ class ControlFromWeb {
 
     onMouseDown(event:MouseEvent) {
         this.suppressCaptureContextMenu = false;
+        if (event.button === 0 && !event.ctrlKey
+            && (event.target === this.domElement || this.isMouseCaptured)) {
+            event.preventDefault();
+            if (!this.findStreamById(this.mouseFocusId)) {
+                const stream = this.controlGroup.beginStream();
+                stream.rawId = this.mouseFocusId;
+                stream.isStart = true;
+                stream.isDown = true;
+                stream.rawRange.set(1, 1, 0);
+                stream.rawInitial.set(0.75, 0.25, 0); // focus quadrant
+                stream.unitCurrent.set(0, 0, 0);
+                this.mouseFocusPosition.set(event.clientX, event.clientY);
+                this.controlGroup.onControllerEvent(stream);
+                stream.isStart = false;
+            }
+            return;
+        }
         const isSecondary = event.button === 2 || (event.button === 0 && event.ctrlKey);
         if (!isSecondary || (!this.isMouseCaptured && !this.mouseCapturePending)) return;
         event.preventDefault();
@@ -60,11 +81,51 @@ class ControlFromWeb {
         void this.toggleMouseCapture();
     }
 
+    stopMouseFocus(cancelled = false) {
+        const stream = this.findStreamById(this.mouseFocusId);
+        if (!stream) return;
+        stream.isDown = false;
+        stream.isStart = false;
+        stream.isEnd = true;
+        stream.isGestureTap = !stream.isGestureDrag;
+        // Losing capture/focus must not pick up or drop an object.
+        if (cancelled) stream.mode = ControllerMode.None;
+        this.controlGroup.onControllerEvent(stream);
+        this.controlGroup.endStream(stream);
+    }
+
+    setSpaceDown(down:boolean) {
+        this.spaceDown = down;
+        for (const id of [this.keysId, this.wheelId]) {
+            const stream = this.findStreamById(id);
+            if (!stream || stream.isButton) continue;
+            stream.isFlying = down;
+            stream.mode = down ? ControllerMode.Fly : ControllerMode.Walk;
+            stream.isStart = false;
+            this.controlGroup.onControllerEvent(stream);
+        }
+    }
+
     onCapturedMouseMove(event:MouseEvent) {
+        const focus = this.findStreamById(this.mouseFocusId);
+        if (focus) {
+            const dx = this.isMouseCaptured ? event.movementX : event.clientX - this.mouseFocusPosition.x;
+            const dy = this.isMouseCaptured ? event.movementY : event.clientY - this.mouseFocusPosition.y;
+            this.mouseFocusPosition.set(event.clientX, event.clientY);
+            focus.rawLengthPath += Math.hypot(dx, dy);
+            focus.isGestureDrag = focus.rawLengthPath > 30;
+            if (!this.isMouseCaptured || focus.mode === ControllerMode.RotatingObject) {
+                focus.unitCurrent.x += dx / this.unitRadiusPixels;
+                focus.unitCurrent.y += dy / this.unitRadiusPixels;
+                focus.unitCurrent.clampLength(0, 1);
+                this.controlGroup.onControllerEvent(focus);
+                return;
+            }
+        }
         if (!this.isMouseCaptured) return;
         const look = this.relativeLook;
         look.resetStream();
-        look.mode = ControllerMode.Look;
+        look.mode = focus ? ControllerMode.Aim : ControllerMode.Look;
         look.isRelativeLook = true;
         look.rawDelta.set(event.movementX, event.movementY, 0);
         this.controlGroup.onControllerEvent(look);
@@ -80,6 +141,7 @@ class ControlFromWeb {
         const existing = this.findStreamById(this.wheelId);
         const stream = existing || this.controlGroup.beginStream();
         stream.rawId = this.wheelId;
+        stream.isFlying = this.spaceDown;
         stream.isStart = !existing;
         stream.isEnd = false;
         stream.isDown = true;
@@ -154,6 +216,9 @@ class ControlFromWeb {
         this.listenWithKeyboard( 'focusout', this.onKeyFocusOut, true );
 
         document.addEventListener('mousedown', ev => this.onMouseDown(ev), true);
+        document.addEventListener('mouseup', ev => {
+            if (ev.button === 0) this.stopMouseFocus();
+        });
         document.addEventListener('contextmenu', ev => {
             if (ev.target !== this.domElement && !this.isMouseCaptured && !this.suppressCaptureContextMenu) return;
             ev.preventDefault();
@@ -171,11 +236,12 @@ class ControlFromWeb {
         });
         document.addEventListener('mousemove', ev => this.onCapturedMouseMove(ev));
         document.addEventListener('wheel', ev => this.onWheel(ev), { passive: false });
-        window.addEventListener('blur', () => this.stopWheel());
+        window.addEventListener('blur', () => this.clearDesktopInput());
         document.addEventListener('visibilitychange', () => {
-            if (document.hidden) this.stopWheel();
+            if (document.hidden) this.clearDesktopInput();
         });
         document.addEventListener('pointerlockchange', () => {
+            this.stopMouseFocus(true);
             this.stopWheel();
             this.mouseCapturePending = false;
             if (this.isMouseCaptured && !this.mouseCaptureWanted) {
@@ -217,10 +283,9 @@ class ControlFromWeb {
         var _this = this;
         function pointerCallback(ev:Event) {
             // Canceling pointerdown suppresses compatibility mouse events.
-            // Secondary presses must reach the document-level exit handler.
+            // Mouse presses must reach the document-level focus/exit handlers.
             const pointer = ev as PointerEvent;
-            if (!(name === 'pointerdown' && pointer.pointerType === 'mouse'
-                && (pointer.button === 2 || (pointer.button === 0 && pointer.ctrlKey)))) {
+            if (!(name === 'pointerdown' && pointer.pointerType === 'mouse')) {
                 ev.preventDefault();
             }
             callback(ev);
@@ -344,7 +409,7 @@ class ControlFromWeb {
     }
 
     onPointerDown( event:PointerEvent ) {
-        if (event.pointerType === 'mouse' && (event.button !== 0 || event.ctrlKey || this.isMouseCaptured)) return;
+        if (event.pointerType === 'mouse') return;
         if (event.pointerType === 'touch') {
             this.touchIds.add(event.pointerId);
             if (this.touchIds.size >= 2) this.isTwoTouch = true;
@@ -440,6 +505,7 @@ class ControlFromWeb {
             cur.isStart = (isAnyDown && (!wasAnyDown));
             cur.isEnd = ((!isAnyDown) && wasAnyDown);
             cur.isButton = isButton;
+            cur.isFlying = this.spaceDown;
 
             cur.rawCurrent.set(0,0,0);
             if (!isButton) {
@@ -469,28 +535,29 @@ class ControlFromWeb {
     }
 
     onKeyDown(event:KeyboardEvent) {
+        if (event.code === 'Space' || event.key === ' ') { this.setSpaceDown(true); return; }
         var id = event.key
         this.updateKeyState(id, true);
     }
 
     onKeyUp(event:KeyboardEvent) {
+        if (event.code === 'Space' || event.key === ' ') { this.setSpaceDown(false); return; }
         var id = event.key
         this.updateKeyState(id, false);
     }
 
+    clearDesktopInput() {
+        this.stopMouseFocus(true);
+        this.stopWheel();
+        for (const key of Object.keys(this.keysDown)) {
+            if (this.keysDown[key]) this.updateKeyState(key, false);
+        }
+        this.setSpaceDown(false);
+    }
+
     onKeyFocusOut(event:KeyboardEvent) {
-        var didChange = null;
-        for (var k in this.keysDown) {
-            if (this.keysDown[k]) {
-                this.keysDown[k] = false;
-                didChange = k;
-            }
-        }
-        if (didChange) {
-            this.updateKeyState(event.key, false, true);
-        }
+        this.clearDesktopInput();
     }
 }
 
 export { ControlFromWeb };
-

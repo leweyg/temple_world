@@ -351,7 +351,7 @@ class TempleAvatarControls {
                         control.changeMode( ControllerMode.Fly );
                     }
                 } else {
-                    control.mode = ControllerMode.Walk;
+                    control.mode = control.isFlying ? ControllerMode.Fly : ControllerMode.Walk;
                 }
             } else {
                 if (isTopY) {
@@ -502,13 +502,13 @@ class TempleAvatarControls {
         avatarSide.copy(this._tvAcross);
         this.controlSpace.localToWorld(avatarSide);
         const dy = control.isRelativeLook
-            ? -control.rawDelta.y * ControlSettings.mouseLookRadiansPerPixel
+            ? -control.rawDelta.y * ControlSettings.mouseLookRadiansPerPixel * lookSpeed
             : control.unitCurrent.y * time!.dt * lookSpeed * -ControlSettings.lookRateUpDown;
         tq1.setFromAxisAngle(avatarSide, dy);
         nxtFacing.applyQuaternion(tq1);
 
         const dx = control.isRelativeLook
-            ? -control.rawDelta.x * ControlSettings.mouseLookRadiansPerPixel
+            ? -control.rawDelta.x * ControlSettings.mouseLookRadiansPerPixel * lookSpeed
             : control.unitCurrent.x * time!.dt * lookSpeed * -ControlSettings.lookRateSide;
         tq1.setFromAxisAngle(this._tvUp, dx);
         nxtFacing.applyQuaternion(tq1);
