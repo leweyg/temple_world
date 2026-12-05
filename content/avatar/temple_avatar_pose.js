@@ -32,6 +32,7 @@ var TempleAvatarPose = /** @class */ (function () {
         this.previousCameraOffset = null;
         this.cameraCollision = new TempleCameraCollision();
         this.cameraCollisionDuration = 0.3;
+        this.cameraCollisionReleaseDuration = 0.3;
         this.collisionDistance = { value: 1, velocity: 0 };
         this.collisionFraming = { value: 0, velocity: 0 };
         this._cv1 = new THREE.Vector3();
@@ -193,8 +194,9 @@ var TempleAvatarPose = /** @class */ (function () {
     };
     // Exact critically damped spring: retain momentum when a collision target
     // changes, without restarting an ease curve on every pointer event.
-    TempleAvatarPose.prototype.easeCollisionValue = function (state, target, time) {
-        var omega = 8 / this.cameraCollisionDuration;
+    TempleAvatarPose.prototype.easeCollisionValue = function (state, target, time, duration) {
+        if (duration === void 0) { duration = this.cameraCollisionDuration; }
+        var omega = 8 / duration;
         var dt = Math.max(0, time.realDt);
         var offset = state.value - target;
         var momentum = state.velocity + omega * offset;
@@ -206,13 +208,14 @@ var TempleAvatarPose = /** @class */ (function () {
             state.velocity = 0;
         }
         else {
-            time.requestRealtimeForDuration(this.cameraCollisionDuration + 0.1);
+            time.requestRealtimeForDuration(duration + 0.1);
         }
         return THREE.MathUtils.clamp(state.value, 0, 1);
     };
     TempleAvatarPose.prototype.easeCameraCollision = function (camera, origin, fraction, ceilingHeight, time) {
-        var distance = this.easeCollisionValue(this.collisionDistance, fraction, time);
-        var framing = this.easeCollisionValue(this.collisionFraming, fraction < 0.9999 ? 1 : 0, time);
+        var distance = this.easeCollisionValue(this.collisionDistance, fraction, time, fraction > this.collisionDistance.value ? this.cameraCollisionReleaseDuration : this.cameraCollisionDuration);
+        var blocked = fraction < 0.9999;
+        var framing = this.easeCollisionValue(this.collisionFraming, blocked ? 1 : 0, time, blocked ? this.cameraCollisionDuration : this.cameraCollisionReleaseDuration);
         // Ease the visual response; the final collision-depth cap runs after framing.
         camera.position.lerpVectors(origin, camera.position.clone(), distance);
         if (framing > 0) {
