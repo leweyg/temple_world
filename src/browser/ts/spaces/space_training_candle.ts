@@ -16,6 +16,7 @@ interface CandleOptions {
     position?: THREE.Vector3;
     scale?: number;
     flameScale?: number;
+    flameCenterHeight?: number;
     lit?: boolean;
     brightness?: number;
     red?: boolean;
@@ -101,7 +102,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.light.distance *= options.scale ?? 1;
         this.flame.name = options.red ? 'Red offering flame' : 'Blue offering flame';
         const flameScale = options.flameScale ?? 1;
-        this.flame.position.y = this.flameHeight + 0.22 * (flameScale - 1);
+        this.flame.position.y = options.flameCenterHeight ?? (this.flameHeight + 0.22 * (flameScale - 1));
         this.flame.scale.set(0.32 * flameScale, 0.44 * flameScale, 1);
         this.flame.raycast = () => {};
         this.flame.visible = false; // Avoid a solid sprite before the texture is available.
@@ -176,8 +177,8 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.flameMaterial.opacity = (0.8 + 0.2 * flicker) * this.brightness;
         const flameScale = this.options.flameScale ?? 1;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker) * flameScale, 0.44 * flicker * flameScale, 1);
-        // Keep the flame base over its holder as the larger sprite flickers.
-        this.flame.position.y = this.flameHeight + 0.22 * flicker * (flameScale - 1);
+        // A fixed center can sink large flames into the holder; otherwise anchor the base.
+        this.flame.position.y = this.options.flameCenterHeight ?? (this.flameHeight + 0.22 * flicker * (flameScale - 1));
         this.light.position.y = this.flame.position.y + 0.05;
         if (this.atlas && this.texture) {
             const duration = this.atlas.durations.reduce((total, value) => total + value, 0);

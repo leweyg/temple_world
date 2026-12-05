@@ -39,7 +39,7 @@ class TempleSpace {
             const pyramid = new TempleSpaceKalaChakra(k);
             const candle = new SpaceTrainingCandle(pyramid.scene, resource, world, () => null, {
                 name: 'PyramidFirstFloorCandle', position: pyramid.firstFloorCenter(),
-                scale: 3, flameScale: 3.1, lit: true, brightness: this.offeringCompleted ? 1 : 0.5, red: true, movable: false, tall: true,
+                scale: 3, flameScale: 3.1, flameCenterHeight: 0.08, lit: true, brightness: this.offeringCompleted ? 1 : 0.5, red: true, movable: false, tall: true,
             });
             this.pyramidCandle = candle;
             k.addEventListener('removed', () => candle.disposeOffering());

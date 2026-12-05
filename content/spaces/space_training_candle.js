@@ -67,7 +67,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
     __extends(SpaceTrainingCandle, _super);
     function SpaceTrainingCandle(sceneParent, resourceParent, world, offeringTargetWorld, options) {
         if (options === void 0) { options = {}; }
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _e, _f, _g, _h;
         var _this = _super.call(this, (_a = options.name) !== null && _a !== void 0 ? _a : 'SpaceTrainingCandle', resourceParent, new TrainingCandleType()) || this;
         _this.world = world;
         _this.offeringTargetWorld = offeringTargetWorld;
@@ -132,7 +132,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.light.distance *= (_f = options.scale) !== null && _f !== void 0 ? _f : 1;
         _this.flame.name = options.red ? 'Red offering flame' : 'Blue offering flame';
         var flameScale = (_g = options.flameScale) !== null && _g !== void 0 ? _g : 1;
-        _this.flame.position.y = _this.flameHeight + 0.22 * (flameScale - 1);
+        _this.flame.position.y = (_h = options.flameCenterHeight) !== null && _h !== void 0 ? _h : (_this.flameHeight + 0.22 * (flameScale - 1));
         _this.flame.scale.set(0.32 * flameScale, 0.44 * flameScale, 1);
         _this.flame.raycast = function () { };
         _this.flame.visible = false; // Avoid a solid sprite before the texture is available.
@@ -140,8 +140,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.sceneRoot.add(_this.flame, _this.light);
         var data = new ResourceData(_this.resource_type, { mesh: _this.sceneRoot }, _this);
         var instance = ResourceInstance.fromObject3D(_this.sceneRoot, data);
-        for (var _i = 0, _h = [_this.sceneRoot, plate, rim]; _i < _h.length; _i++) {
-            var object = _h[_i];
+        for (var _i = 0, _j = [_this.sceneRoot, plate, rim]; _i < _j.length; _i++) {
+            var object = _j[_i];
             object.userData.field = _this;
             object.userData.resInstPtr = instance;
         }
@@ -188,7 +188,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         });
     };
     SpaceTrainingCandle.prototype.updateFromTime = function (time) {
-        var _a, _b, _c, _d, _e;
+        var _a, _b, _c, _d, _e, _f;
         if (this.disposed || this.world.isSpawnLoading || !this.world.avatar)
             return;
         if (!this.placed && this.options.position) {
@@ -224,8 +224,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         this.flameMaterial.opacity = (0.8 + 0.2 * flicker) * this.brightness;
         var flameScale = (_e = this.options.flameScale) !== null && _e !== void 0 ? _e : 1;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker) * flameScale, 0.44 * flicker * flameScale, 1);
-        // Keep the flame base over its holder as the larger sprite flickers.
-        this.flame.position.y = this.flameHeight + 0.22 * flicker * (flameScale - 1);
+        // A fixed center can sink large flames into the holder; otherwise anchor the base.
+        this.flame.position.y = (_f = this.options.flameCenterHeight) !== null && _f !== void 0 ? _f : (this.flameHeight + 0.22 * flicker * (flameScale - 1));
         this.light.position.y = this.flame.position.y + 0.05;
         if (this.atlas && this.texture) {
             var duration = this.atlas.durations.reduce(function (total, value) { return total + value; }, 0);
