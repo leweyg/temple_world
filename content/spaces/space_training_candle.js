@@ -88,6 +88,13 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.isHeld = false;
         _this.isCentered = false;
         _this.flameOpacityFlicker = 1;
+        _this.flameBottom = null;
+        _this.flameTop = new THREE.Vector3();
+        _this.flameTopVelocity = new THREE.Vector3();
+        _this.flameMotionVelocity = new THREE.Vector3();
+        _this.flameMotionTarget = new THREE.Vector3();
+        _this.flameMotionTime = 0;
+        _this.flameMotionAmount = 0;
         _this.onPlacementChanged = null;
         _this.onReleased = null;
         _this.flameHeight = 0.3;
@@ -152,6 +159,17 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.flame.visible = false; // Avoid a solid sprite before the texture is available.
         _this.light.position.y = _this.flame.position.y + 0.05;
         _this.sceneRoot.add(_this.flame, _this.light);
+        // Billboard rendering only: physics stays in world space and never
+        // advances here. Use the actual render camera after its pose updates.
+        var cameraRotation = new THREE.Quaternion();
+        var screenDirection = new THREE.Vector3();
+        _this.flame.onBeforeRender = function (_renderer, _scene, camera) {
+            if (!_this.is_focusable || !_this.flameBottom)
+                return;
+            camera.getWorldQuaternion(cameraRotation).invert();
+            screenDirection.copy(_this.flameTop).sub(_this.flameBottom).applyQuaternion(cameraRotation);
+            _this.flameMaterial.rotation = THREE.MathUtils.clamp(Math.atan2(-screenDirection.x, Math.max(0.001, screenDirection.y)), -0.6, 0.6);
+        };
         var data = new ResourceData(_this.resource_type, { mesh: _this.sceneRoot }, _this);
         var instance = ResourceInstance.fromObject3D(_this.sceneRoot, data);
         for (var _i = 0, _j = [_this.sceneRoot, plate, rim]; _i < _j.length; _i++) {
@@ -251,15 +269,17 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         var flicker = 0.86 + 0.09 * Math.sin(animationSeconds * 17) + 0.05 * Math.sin(animationSeconds * 31);
         this.light.intensity = 1.4 * flicker * Math.pow((_e = this.options.scale) !== null && _e !== void 0 ? _e : 1, 2) * this.brightness;
         this.flameOpacityFlicker = 0.8 + 0.2 * flicker;
-        this.updateFlameOpacity();
         var flameScale = (_f = this.options.flameScale) !== null && _f !== void 0 ? _f : 1;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker) * flameScale, 0.44 * flicker * flameScale, 1);
         // A fixed center can sink large flames into the holder; otherwise anchor the base.
         var restingHeight = (_g = this.options.flameCenterHeight) !== null && _g !== void 0 ? _g : (this.flameHeight + 0.22 * flicker * (flameScale - 1));
         // Use nominal flame height so flicker does not shake the elevation target.
-        this.flame.position.y = restingHeight + 0.44 * flameScale
-            * ((_h = this.options.flameLiftFraction) !== null && _h !== void 0 ? _h : 0) * this.flameLiftAt(seconds);
-        this.light.position.y = this.flame.position.y + 0.05;
+        this.flame.position.set(0, restingHeight + 0.44 * flameScale
+            * ((_h = this.options.flameLiftFraction) !== null && _h !== void 0 ? _h : 0) * this.flameLiftAt(seconds), 0);
+        if (this.is_focusable)
+            this.updateFlameMotion(seconds);
+        this.updateFlameOpacity();
+        this.light.position.copy(this.flame.position).add(new THREE.Vector3(0, 0.05, 0));
         if (this.atlas && this.texture) {
             var duration = this.atlas.durations.reduce(function (total, value) { return total + value; }, 0);
             var phase = ((animationSeconds % duration) + duration) % duration;
@@ -270,9 +290,58 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             this.texture.offset.set((frame % this.atlas.columns) / this.atlas.columns, 1 - (Math.floor(frame / this.atlas.columns) + 1) / this.atlas.rows);
         }
     };
+    SpaceTrainingCandle.prototype.updateFlameMotion = function (seconds) {
+        var _a;
+        this.sceneRoot.updateWorldMatrix(true, false);
+        var target = this.sceneRoot.localToWorld(this.flame.position.clone());
+        var worldScale = this.sceneRoot.getWorldScale(new THREE.Vector3());
+        var scale = Math.max(worldScale.x, worldScale.y, worldScale.z);
+        // Stable nominal endpoints avoid feeding atlas/flicker size changes
+        // into the springs. World up keeps the fire upright on a tilted plate.
+        var halfHeight = 0.22 * ((_a = this.options.flameScale) !== null && _a !== void 0 ? _a : 1) * scale;
+        var bottomTarget = target.clone().add(new THREE.Vector3(0, -halfHeight, 0));
+        var topTarget = target.clone().add(new THREE.Vector3(0, halfHeight, 0));
+        if (!this.flameBottom) {
+            this.flameBottom = bottomTarget.clone();
+            this.flameTop.copy(topTarget);
+            this.flameMotionTarget.copy(target);
+            this.flameMotionTime = seconds;
+        }
+        var dt = Math.max(0, seconds - this.flameMotionTime);
+        if (dt > 0) {
+            var speed = target.distanceTo(this.flameMotionTarget) / dt;
+            // Two critically damped point springs: the base follows sooner,
+            // while the tip trails. Tilt comes from their separation, not an
+            // angular animation. Exact integration also handles long idle gaps.
+            this.advanceFlamePoint(this.flameBottom, this.flameMotionVelocity, bottomTarget, 90, dt);
+            this.advanceFlamePoint(this.flameTop, this.flameTopVelocity, topTarget, 7, dt);
+            var moving = THREE.MathUtils.clamp(speed / 6, 0, 1);
+            this.flameMotionAmount = THREE.MathUtils.lerp(this.flameMotionAmount, moving, 1 - Math.exp(-dt * 10));
+            this.flameMotionTarget.copy(target);
+            this.flameMotionTime = seconds;
+        }
+        // Keep the base close to its origin while allowing the tip to trail.
+        var maxLag = 0.25 * 0.61 * scale;
+        this.flameBottom.copy(bottomTarget.clone().add(this.flameBottom.clone().sub(bottomTarget).clampLength(0, maxLag * 0.1)));
+        this.flameTop.copy(topTarget.clone().add(this.flameTop.clone().sub(topTarget).clampLength(0, maxLag * 2)));
+        var midpoint = this.flameBottom.clone().add(this.flameTop).multiplyScalar(0.5);
+        this.flame.position.copy(this.sceneRoot.worldToLocal(midpoint));
+        var shrink = 1 - this.flameMotionAmount * 0.3;
+        this.flame.scale.x *= shrink;
+        this.flame.scale.y *= shrink;
+    };
+    SpaceTrainingCandle.prototype.advanceFlamePoint = function (position, velocity, target, omega, dt) {
+        var offset = position.clone().sub(target);
+        var momentum = velocity.clone().addScaledVector(offset, omega);
+        var decay = Math.exp(-omega * dt);
+        position.copy(target).add(offset.addScaledVector(momentum, dt).multiplyScalar(decay));
+        velocity.addScaledVector(momentum, -omega * dt).multiplyScalar(decay);
+    };
     SpaceTrainingCandle.prototype.updateFlameOpacity = function () {
         var interactionOpacity = this.is_focusable ? (this.isHeld ? 0.9 : this.isCentered ? 0.7 : 0.5) : 1;
-        this.flameMaterial.opacity = interactionOpacity * this.flameOpacityFlicker * this.brightness;
+        // Opacity responds earlier and more strongly than the linear size reduction.
+        var opacity = interactionOpacity * (1 - 0.65 * Math.sqrt(this.flameMotionAmount));
+        this.flameMaterial.opacity = opacity * this.flameOpacityFlicker * this.brightness;
     };
     SpaceTrainingCandle.prototype.setBrightness = function (brightness) {
         this.brightness = THREE.MathUtils.clamp(brightness, 0, 1);
@@ -286,8 +355,14 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         this.light.visible = lit;
         if (lit)
             this.updateFromTime(this.world.time);
-        else
+        else {
+            this.flameBottom = null;
+            this.flameTopVelocity.set(0, 0, 0);
+            this.flameMaterial.rotation = 0;
+            this.flameMotionVelocity.set(0, 0, 0);
+            this.flameMotionAmount = 0;
             (_b = this.onPlacementChanged) === null || _b === void 0 ? void 0 : _b.call(this, this);
+        }
         ResourceTree.RequestUpdate(); // User action only, never an animation loop.
     };
     SpaceTrainingCandle.prototype.doTransformChanged = function () {
