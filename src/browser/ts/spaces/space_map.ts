@@ -141,6 +141,7 @@ class TempleSpaceMapBuilder {
             this.floorMaterial.uniforms.displacementTexture.value = this.texture;
             this.floorMaterial.uniforms.uHologram.value = 1;
             this.floorMaterial.uniforms.uHologramOpacity.value = 0.65;
+            this.floorMaterial.uniforms.uHologramColor.value.setHex(0xffaa33);
             this.floorMaterial.uniforms.uHologramCropRadius.value = 0; // Uncropped display.
             this.floorMaterial.transparent = true;
             this.floorMaterial.depthWrite = false;
@@ -152,7 +153,7 @@ class TempleSpaceMapBuilder {
             this.floorTerrain.raycast = () => {};
             this.floorTerrain.frustumCulled = false;
             this.floorHologram.add(this.floorTerrain);
-            this.floorLineMaterial = new THREE.LineBasicMaterial({color: 0xbfffff,
+            this.floorLineMaterial = new THREE.LineBasicMaterial({color: 0xffaa33,
                 transparent: true, opacity: 0.8, depthWrite: false, depthTest: true,
                 blending: THREE.AdditiveBlending});
             this.floorTemple = new THREE.LineSegments(source.geometry, this.floorLineMaterial);
@@ -399,6 +400,7 @@ class TempleSpaceMapBuilder {
     uniform sampler2D displacementTexture;
     uniform float uHologram;
     uniform float uHologramOpacity;
+    uniform vec3 uHologramColor;
     uniform float uHologramCropRadius;
     varying vec3 vHologramOffset;
     varying vec2 vUv;
@@ -469,7 +471,7 @@ class TempleSpaceMapBuilder {
             if ((uHologramCropRadius > 0.0 && radius >= uHologramCropRadius) || gridShade < 0.1) discard;
             float edgeFade = uHologramCropRadius > 0.0
                 ? 1.0 - smoothstep(uHologramCropRadius * 0.94, uHologramCropRadius, radius) : 1.0;
-            gl_FragColor = vec4(0.45, 0.9, 1.0, gridShade * uHologramOpacity * edgeFade);
+            gl_FragColor = vec4(uHologramColor, gridShade * uHologramOpacity * edgeFade);
             return;
         }
         float lightShade = lightingForGridSample(gsample);
@@ -484,6 +486,7 @@ class TempleSpaceMapBuilder {
                 uTime: { value: 0.0 },
                 uHologram: { value: 0.0 },
                 uHologramOpacity: { value: 0.0 },
+                uHologramColor: { value: new THREE.Color(0.45, 0.9, 1.0) },
                 uHologramCenter: { value: new THREE.Vector3() },
                 uHologramScale: { value: 1.0 },
                 uHologramCropRadius: { value: this.hologramCropRadius }

@@ -136,7 +136,7 @@ var TempleSpaceKalaChakra = /** @class */ (function () {
     TempleSpaceKalaChakra.prototype.firstFloorMapLayout = function () {
         return {
             center: this.firstFloorCenter(),
-            position: new THREE.Vector3(0, TEMPLE_BASE_ELEVATION + TEMPLE_FLOOR_FRACTIONS[1] * TEMPLE_HEIGHT + 1.25, 0),
+            position: new THREE.Vector3(0, TEMPLE_BASE_ELEVATION + (TEMPLE_FLOOR_FRACTIONS[1] + TEMPLE_FLOOR_FRACTIONS[2]) * 0.45 * TEMPLE_HEIGHT, 0),
             radius: TEMPLE_BASE_WIDTH * (1 - TEMPLE_FLOOR_FRACTIONS[4])
         };
     };
