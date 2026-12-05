@@ -49,6 +49,7 @@ class TempleAvatarPose {
     private collisionFraming = {value: 0, velocity: 0};
     private orbitCameraPosition: THREE.Vector3 | null = null;
     private orbitAnchor: THREE.Object3D | null = null;
+    orbitAvatarCollisionEnabled = false;
     private orbitBodyPosition: THREE.Vector3 | null = null;
 
     beginOrbit(anchor: THREE.Object3D) {
@@ -277,6 +278,7 @@ class TempleAvatarPose {
             this.avatar.scene.position.copy(this.bodyPos);
             camScene.position.copy(desired);
         }
+        if (this.orbitAvatarCollisionEnabled && this.orbitAnchor) this.constrainOrbitAvatar(camScene, this.orbitAnchor);
         if (world?.worldScene) this.validateCameraClearance(camScene);
         if (this.orbitAnchor && this.orbitCameraPosition) {
             // Aim after all movement and collision corrections, on every frame.
@@ -296,6 +298,38 @@ class TempleAvatarPose {
         camRaw.updateProjectionMatrix();
 
         view.postCameraMoved();
+    }
+
+    private constrainOrbitAvatar(camera: THREE.Object3D, anchor: THREE.Object3D) {
+        const scene = this.avatar.world.worldScene;
+        const origin = anchor.getWorldPosition(new THREE.Vector3());
+        const r = TempleAvatarBody.sphereRadius;
+        const center = scene.localToWorld(this.bodyPos.clone().add(new THREE.Vector3(0, 3 * r, 0)));
+        const motion = center.clone().sub(origin);
+        const distance = motion.length();
+        if (distance < 1e-8) return;
+        const scale = scene.getWorldScale(new THREE.Vector3());
+        const radius = r * Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
+        const up = new THREE.Vector3(0, 1, 0).transformDirection(scene.matrixWorld);
+        const ignored = [this.avatar.scene, anchor];
+        let fraction = 1;
+        // Sweep the avatar's three body spheres outward from the held target.
+        // The earliest hit keeps its feet, torso and head on the target's side
+        // of geometry, even after a large fly/orbit step through a thin slab.
+        for (const height of [-2 * r, 0, 2 * r]) {
+            const offset = up.clone().multiplyScalar(height * Math.abs(scale.y));
+            const start = origin.clone().add(offset);
+            const end = center.clone().add(offset);
+            const safe = this.cameraCollision.sweep(start, end, scene, ignored, radius);
+            fraction = Math.min(fraction, start.distanceTo(safe) / distance);
+        }
+        if (fraction >= 1) return;
+        const correction = motion.multiplyScalar(fraction - 1);
+        const bodyWorld = scene.localToWorld(this.bodyPos.clone()).add(correction);
+        this.bodyPos.copy(scene.worldToLocal(bodyWorld));
+        this.avatar.scene.position.copy(this.bodyPos);
+        const eye = camera.getWorldPosition(new THREE.Vector3()).add(correction);
+        camera.position.copy(camera.parent ? camera.parent.worldToLocal(eye) : eye);
     }
 
     private validateCameraClearance(camera: THREE.Object3D) {

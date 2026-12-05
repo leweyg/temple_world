@@ -109,3 +109,45 @@ avatar.controls.onUseControl_LookOrAim({isRelativeLook: true, rawDelta: {x: 20, 
 pose.applyToCamera(time);
 assert(pose.bodyPos.equals(releasedPosition), 'release restores ordinary look without orbiting');
 console.log('PASS: screen picking, opacity, orbit, continuous centering through flight/look/zoom/easing, and release');
+
+// Target-side body clearance, independent of camera framing.
+world.worldScene.clear();
+const anchorProbe = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.05), new THREE.MeshBasicMaterial());
+anchorProbe.position.set(0, 2, 0);
+world.worldScene.add(anchorProbe, avatar.scene, avatar.view.cameraThree);
+const avatarGeometry = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+avatar.scene.add(avatarGeometry);
+const wall = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 0.02), new THREE.MeshBasicMaterial());
+wall.position.set(0, 2, -2);
+world.worldScene.add(wall);
+world.worldScene.position.set(3, 1, -2);
+world.worldScene.rotation.y = 0.4;
+pose.bodyPos.set(0, 1.5, -8);
+avatar.view.cameraThree.position.set(0, 2, -10);
+const oldBody = pose.bodyPos.clone();
+const oldEye = avatar.view.cameraThree.position.clone();
+pose.constrainOrbitAvatar(avatar.view.cameraThree, anchorProbe);
+assert(pose.bodyPos.z > -1.83 && pose.bodyPos.z < -1.8,
+    'large fly step stops the avatar radius before a thin wall on the target side');
+assert(avatar.view.cameraThree.position.clone().sub(oldEye).distanceTo(pose.bodyPos.clone().sub(oldBody)) < 1e-8,
+    'body correction carries the camera by the same displacement');
+const stopped = pose.bodyPos.clone();
+pose.constrainOrbitAvatar(avatar.view.cameraThree, anchorProbe);
+assert(pose.bodyPos.distanceTo(stopped) < 1e-7, 'resting against a barrier is stable');
+wall.userData.cameraCollision = false;
+pose.bodyPos.copy(oldBody);
+pose.constrainOrbitAvatar(avatar.view.cameraThree, anchorProbe);
+assert(pose.bodyPos.distanceTo(oldBody) < 1e-8, 'ignores avatar, held target and non-colliding geometry');
+wall.removeFromParent();
+const floorProbe = new THREE.Mesh(new THREE.BoxGeometry(20, 0.02, 20), new THREE.MeshBasicMaterial());
+floorProbe.position.y = -0.01;
+world.worldScene.add(floorProbe);
+pose.bodyPos.set(0, -5, 0);
+pose.constrainOrbitAvatar(avatar.view.cameraThree, anchorProbe);
+assert(pose.bodyPos.y >= -1e-7 && pose.bodyPos.y < 0.001, 'feet stop on top of a thin floor');
+floorProbe.position.y = 3.01;
+pose.bodyPos.set(0, 8, 0);
+pose.constrainOrbitAvatar(avatar.view.cameraThree, anchorProbe);
+assert(pose.bodyPos.y + 1 <= 3.000001 && pose.bodyPos.y + 1 > 2.999,
+    'head stops beneath a thin ceiling');
+console.log('PASS: target-side avatar clearance for walls/floors/ceilings, transformed scene, exclusions and stable contact');

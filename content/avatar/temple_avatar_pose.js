@@ -41,6 +41,7 @@ var TempleAvatarPose = /** @class */ (function () {
         this.collisionFraming = { value: 0, velocity: 0 };
         this.orbitCameraPosition = null;
         this.orbitAnchor = null;
+        this.orbitAvatarCollisionEnabled = false;
         this.orbitBodyPosition = null;
         this._cv1 = new THREE.Vector3();
         this._tv1 = new THREE.Vector3();
@@ -264,6 +265,8 @@ var TempleAvatarPose = /** @class */ (function () {
             this.avatar.scene.position.copy(this.bodyPos);
             camScene.position.copy(desired);
         }
+        if (this.orbitAvatarCollisionEnabled && this.orbitAnchor)
+            this.constrainOrbitAvatar(camScene, this.orbitAnchor);
         if (world === null || world === void 0 ? void 0 : world.worldScene)
             this.validateCameraClearance(camScene);
         if (this.orbitAnchor && this.orbitCameraPosition) {
@@ -283,6 +286,40 @@ var TempleAvatarPose = /** @class */ (function () {
         this.previousCameraOffset = camScene.position.clone().sub(this.bodyPos);
         camRaw.updateProjectionMatrix();
         view.postCameraMoved();
+    };
+    TempleAvatarPose.prototype.constrainOrbitAvatar = function (camera, anchor) {
+        var scene = this.avatar.world.worldScene;
+        var origin = anchor.getWorldPosition(new THREE.Vector3());
+        var r = TempleAvatarBody.sphereRadius;
+        var center = scene.localToWorld(this.bodyPos.clone().add(new THREE.Vector3(0, 3 * r, 0)));
+        var motion = center.clone().sub(origin);
+        var distance = motion.length();
+        if (distance < 1e-8)
+            return;
+        var scale = scene.getWorldScale(new THREE.Vector3());
+        var radius = r * Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
+        var up = new THREE.Vector3(0, 1, 0).transformDirection(scene.matrixWorld);
+        var ignored = [this.avatar.scene, anchor];
+        var fraction = 1;
+        // Sweep the avatar's three body spheres outward from the held target.
+        // The earliest hit keeps its feet, torso and head on the target's side
+        // of geometry, even after a large fly/orbit step through a thin slab.
+        for (var _i = 0, _a = [-2 * r, 0, 2 * r]; _i < _a.length; _i++) {
+            var height = _a[_i];
+            var offset = up.clone().multiplyScalar(height * Math.abs(scale.y));
+            var start = origin.clone().add(offset);
+            var end = center.clone().add(offset);
+            var safe = this.cameraCollision.sweep(start, end, scene, ignored, radius);
+            fraction = Math.min(fraction, start.distanceTo(safe) / distance);
+        }
+        if (fraction >= 1)
+            return;
+        var correction = motion.multiplyScalar(fraction - 1);
+        var bodyWorld = scene.localToWorld(this.bodyPos.clone()).add(correction);
+        this.bodyPos.copy(scene.worldToLocal(bodyWorld));
+        this.avatar.scene.position.copy(this.bodyPos);
+        var eye = camera.getWorldPosition(new THREE.Vector3()).add(correction);
+        camera.position.copy(camera.parent ? camera.parent.worldToLocal(eye) : eye);
     };
     TempleAvatarPose.prototype.validateCameraClearance = function (camera) {
         var scene = this.avatar.world.worldScene;
