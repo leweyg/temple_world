@@ -14,6 +14,7 @@ const shuzzleBlockType = new SpaceAltarShuzzleBlockType();
 class SpaceAltarShuzzleBlock extends TempleFieldBase {
     sceneRoot: THREE.Group;
     voxelCenters: THREE.Vector3[] = [];
+    isHeld: boolean = false;
     onGridChanged: (() => void) | null = null;
     mesh: THREE.Mesh;
     matDefault: THREE.Material;
@@ -202,6 +203,10 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
 
     override doFocusedChanged(isHeld: boolean, isCentered: boolean) {
         this.mesh.material = isHeld ? this.matHeld : (isCentered ? this.matCentered : this.matDefault);
+        if (this.isHeld !== isHeld) {
+            this.isHeld = isHeld;
+            this.onGridChanged?.();
+        }
     }
 
     getPosition(): THREE.Vector3 {

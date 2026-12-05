@@ -16,9 +16,15 @@ context.level = JSON.parse(fs.readFileSync(path.join(__dirname,
 const puzzle = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
 const keys = () => [...puzzle.occupiedCells.keys()].sort();
 assert.equal(puzzle.occupiedCells.size, 12);
-assert.equal(puzzle.occupancyLines.geometry.attributes.position.count, 12 * 24);
+assert.equal(puzzle.occupancyLines.visible, false);
+assert.equal(puzzle.occupancyLines.material.depthTest, true);
 assert.equal(puzzle.occupancyLines.parent, puzzle.scene);
 const block = puzzle.blocks[1];
+block.doFocusedChanged(false, true);
+assert.equal(puzzle.occupancyLines.visible, false, 'centering does not show outlines');
+block.doFocusedChanged(true, true);
+assert.equal(puzzle.occupancyLines.visible, true);
+assert.equal(puzzle.occupancyLines.geometry.attributes.position.count, 4 * 24);
 assert(puzzle.occupiedCells.has('-3,0,0'));
 block.applyPositionDelta(new THREE.Vector3(0, 2, 0), false, 0);
 assert(!puzzle.occupiedCells.has('-3,0,0'), 'vacated cell is removed');
@@ -52,4 +58,9 @@ assert(puzzle.occupiedCells.has('-4,0,0'));
 const hits = [];
 puzzle.occupancyLines.raycast(new THREE.Raycaster(), hits);
 assert.equal(hits.length, 0);
+block.doFocusedChanged(false, true);
+assert.equal(puzzle.occupancyLines.visible, false, 'dropping hides outlines');
+puzzle.blocks[2].doFocusedChanged(true, false);
+assert.equal(puzzle.occupancyLines.geometry.attributes.position.count, 3 * 24,
+    'switching held blocks outlines only the new block');
 console.log('Shuzzle occupancy checks passed');

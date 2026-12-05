@@ -30,7 +30,7 @@ class SpaceAltarShuzzleInstance {
         edges.dispose();
         this.occupancyLines = new THREE.LineSegments(
             new THREE.BufferGeometry(),
-            new THREE.LineBasicMaterial({ color: 0xffdd55, depthTest: false,
+            new THREE.LineBasicMaterial({ color: 0xffdd55, depthTest: true,
                 depthWrite: false, transparent: true, opacity: 0.8 })
         );
         this.occupancyLines.name = 'ShuzzleOccupiedVoxels';
@@ -64,6 +64,7 @@ class SpaceAltarShuzzleInstance {
 
     updateOccupancy() {
         this.occupiedCells.clear();
+        const outlinedCells = new Map<string, THREE.Vector3>();
         for (const block of this.blocks) {
             block.sceneRoot.updateMatrix();
             for (const localCenter of block.voxelCenters) {
@@ -71,12 +72,14 @@ class SpaceAltarShuzzleInstance {
                 // Controls move in unit steps and rotate in quarter turns. Rounding
                 // removes floating-point drift and keeps outlines on the fixed lattice.
                 const cell = localCenter.clone().applyMatrix4(block.sceneRoot.matrix).round();
-                this.occupiedCells.set(`${cell.x},${cell.y},${cell.z}`, cell);
+                const key = `${cell.x},${cell.y},${cell.z}`;
+                this.occupiedCells.set(key, cell);
+                if (block.isHeld) outlinedCells.set(key, cell);
             }
         }
-        const positions = new Float32Array(this.occupiedCells.size * this.voxelEdges.count * 3);
+        const positions = new Float32Array(outlinedCells.size * this.voxelEdges.count * 3);
         let offset = 0;
-        this.occupiedCells.forEach(cell => {
+        outlinedCells.forEach(cell => {
             for (let i = 0; i < this.voxelEdges.count; i++) {
                 positions[offset++] = cell.x + this.voxelEdges.getX(i);
                 positions[offset++] = cell.y + this.voxelEdges.getY(i);
@@ -88,6 +91,7 @@ class SpaceAltarShuzzleInstance {
         geometry.computeBoundingSphere();
         this.occupancyLines.geometry.dispose();
         this.occupancyLines.geometry = geometry;
+        this.occupancyLines.visible = outlinedCells.size > 0;
     }
 
     sceneFromMesh(data:any) {

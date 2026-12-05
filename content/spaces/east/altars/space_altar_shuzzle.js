@@ -35,7 +35,7 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
         this.voxelEdges = edges.getAttribute('position');
         cube.dispose();
         edges.dispose();
-        this.occupancyLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffdd55, depthTest: false,
+        this.occupancyLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffdd55, depthTest: true,
             depthWrite: false, transparent: true, opacity: 0.8 }));
         this.occupancyLines.name = 'ShuzzleOccupiedVoxels';
         this.occupancyLines.renderOrder = 1;
@@ -62,6 +62,7 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
     SpaceAltarShuzzleInstance.prototype.updateOccupancy = function () {
         var _this = this;
         this.occupiedCells.clear();
+        var outlinedCells = new Map();
         for (var _i = 0, _a = this.blocks; _i < _a.length; _i++) {
             var block = _a[_i];
             block.sceneRoot.updateMatrix();
@@ -71,12 +72,15 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
                 // Controls move in unit steps and rotate in quarter turns. Rounding
                 // removes floating-point drift and keeps outlines on the fixed lattice.
                 var cell = localCenter.clone().applyMatrix4(block.sceneRoot.matrix).round();
-                this.occupiedCells.set("".concat(cell.x, ",").concat(cell.y, ",").concat(cell.z), cell);
+                var key = "".concat(cell.x, ",").concat(cell.y, ",").concat(cell.z);
+                this.occupiedCells.set(key, cell);
+                if (block.isHeld)
+                    outlinedCells.set(key, cell);
             }
         }
-        var positions = new Float32Array(this.occupiedCells.size * this.voxelEdges.count * 3);
+        var positions = new Float32Array(outlinedCells.size * this.voxelEdges.count * 3);
         var offset = 0;
-        this.occupiedCells.forEach(function (cell) {
+        outlinedCells.forEach(function (cell) {
             for (var i = 0; i < _this.voxelEdges.count; i++) {
                 positions[offset++] = cell.x + _this.voxelEdges.getX(i);
                 positions[offset++] = cell.y + _this.voxelEdges.getY(i);
@@ -88,6 +92,7 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
         geometry.computeBoundingSphere();
         this.occupancyLines.geometry.dispose();
         this.occupancyLines.geometry = geometry;
+        this.occupancyLines.visible = outlinedCells.size > 0;
     };
     SpaceAltarShuzzleInstance.prototype.sceneFromMesh = function (data) {
         if (data.VerticesPerPolygon == 2) {

@@ -32,6 +32,7 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
     function SpaceAltarShuzzleBlock(meshData, blockName, sceneParent, resourceParent) {
         var _this = _super.call(this, "shuzzleblock_" + blockName, resourceParent, shuzzleBlockType) || this;
         _this.voxelCenters = [];
+        _this.isHeld = false;
         _this.onGridChanged = null;
         _this.meshInstance = null;
         _this.isGridSnappable = true;
@@ -182,7 +183,12 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         return mesh;
     };
     SpaceAltarShuzzleBlock.prototype.doFocusedChanged = function (isHeld, isCentered) {
+        var _a;
         this.mesh.material = isHeld ? this.matHeld : (isCentered ? this.matCentered : this.matDefault);
+        if (this.isHeld !== isHeld) {
+            this.isHeld = isHeld;
+            (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
+        }
     };
     SpaceAltarShuzzleBlock.prototype.getPosition = function () {
         return this.sceneRoot.position;
