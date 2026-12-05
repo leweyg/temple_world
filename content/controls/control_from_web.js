@@ -55,6 +55,7 @@ var ControlFromWeb = /** @class */ (function () {
         this.mouseFocusId = -224;
         this.mouseFocusPosition = new THREE.Vector2();
         this.spaceDown = false;
+        this.flyModifierEvent = new ControllerStream();
         this.wheelId = -223;
         this.wheelStopTimer = null;
         this.wheelIdleMilliseconds = 120;
@@ -242,7 +243,10 @@ var ControlFromWeb = /** @class */ (function () {
         this.controlGroup.endStream(stream);
     };
     ControlFromWeb.prototype.setSpaceDown = function (down) {
+        if (this.spaceDown === down)
+            return;
         this.spaceDown = down;
+        this.controlGroup.isFlyModifierHeld = down;
         for (var _i = 0, _a = [this.keysId, this.wheelId]; _i < _a.length; _i++) {
             var id = _a[_i];
             var stream = this.findStreamById(id);
@@ -253,6 +257,8 @@ var ControlFromWeb = /** @class */ (function () {
             stream.isStart = false;
             this.controlGroup.onControllerEvent(stream);
         }
+        // Notify even when Space is held without WASD or scroll input.
+        this.controlGroup.onControllerEvent(this.flyModifierEvent);
     };
     ControlFromWeb.prototype.onCapturedMouseMove = function (event) {
         var focus = this.findStreamById(this.mouseFocusId);

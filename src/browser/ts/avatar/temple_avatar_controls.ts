@@ -16,6 +16,9 @@ class ControlSettings {
 
     static speedWalk = 1.0;
     static speedFly = 3.0;
+    static flyLiftHeight = 0.1;
+    static flyLiftDuration = 1.5;
+    static flyLiftExponent = 3;
 };
 
 class TempleAvatarControls {
@@ -47,6 +50,13 @@ class TempleAvatarControls {
     _tm1 = new THREE.Matrix4();
     _te1 = new THREE.Euler();
     
+    _flyLiftHeld = false;
+    _flyLiftOffset = 0;
+    _flyLiftFrom = 0;
+    _flyLiftTarget = 0;
+    _flyLiftStartTime = 0;
+    _isFlyLiftAnimating = false;
+
     // Discrete rotation state
     _lastRotationDirection : string = "none";
     _discreteRotationThreshold : number = 0.5;
@@ -100,6 +110,38 @@ class TempleAvatarControls {
         this.avatar.world.time.listenToTime((time) => {
             _this.onTimeStepped(time);
         });
+    }
+
+    updateFlyLiftState() {
+        const held = this.controlGroup.isFlyModifierHeld || this.controlGroup.getActives().some(
+            control => control.isDown && !control.isEnd && control.mode === ControllerMode.Fly);
+        if (held === this._flyLiftHeld) return;
+        this._flyLiftHeld = held;
+        // Reverse from the currently displayed offset, including rapid taps.
+        this._flyLiftFrom = this._flyLiftOffset;
+        this._flyLiftTarget = held ? ControlSettings.flyLiftHeight : 0;
+        this._flyLiftStartTime = this.avatar.world.time.timeVirtualCurrent;
+        this._isFlyLiftAnimating = true;
+    }
+
+    updateFlyLift(time:TempleTime) {
+        if (!this._isFlyLiftAnimating) return;
+        const progress = Math.max(0, Math.min(1,
+            (time.timeVirtualCurrent - this._flyLiftStartTime) / ControlSettings.flyLiftDuration));
+        // Cubic ease-out: a quick lift/drop that slows smoothly to a stop.
+        const eased = 1 - Math.pow(1 - progress, ControlSettings.flyLiftExponent);
+        const offset = this._flyLiftFrom + (this._flyLiftTarget - this._flyLiftFrom) * eased;
+        const delta = offset - this._flyLiftOffset;
+        this._flyLiftOffset = offset;
+        this._isFlyLiftAnimating = progress < 1;
+        // Add only this frame's lift, preserving any altitude gained while flying.
+        this.avatar.pose.bodyPos.y += delta;
+        const held = this.avatar.focus.heldScene();
+        if (held) {
+            this._tv1.set(0, delta, 0);
+            this.convertWorldDeltaToHeldParentLocal(held, this._tv1, this._tv3);
+            held.position.add(this._tv3);
+        }
     }
 
     updateHeldObjectRotationAnimation(time:TempleTime) {
@@ -307,6 +349,7 @@ class TempleAvatarControls {
         this.updateHeldObjectRotationAnimation(time);
         this.updateHeldObjectPositionAnimation(time);
         this.updateVisualSnapAnimations(time);
+        this.updateFlyLift(time);
         
         // before controllers:
         this.avatar.pose.viewFovScale = 1.0;
@@ -323,7 +366,7 @@ class TempleAvatarControls {
         }
 
         // after controllers
-        if (anyDown || this._isRotationAnimating || this._isPositionAnimating || (this._activeVisualSnapFields.length > 0)) {
+        if (anyDown || this._isFlyLiftAnimating || this._isRotationAnimating || this._isPositionAnimating || (this._activeVisualSnapFields.length > 0)) {
             this.avatar.world.time.requestUpdate();
         }
 
@@ -370,6 +413,7 @@ class TempleAvatarControls {
         if (control.isStart || control.isEnd) {
             //console.log("ControlMode='" + control.mode + "' go=" + control.isStart);
         }
+        this.updateFlyLiftState();
         this.onUseControl(control, null);
 
         const animateHand = false;

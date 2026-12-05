@@ -83,6 +83,7 @@ var ControllerStream = /** @class */ (function () {
 }());
 var ControllerGroup = /** @class */ (function () {
     function ControllerGroup() {
+        this.isFlyModifierHeld = false;
         this.isControllerGroup = true;
         this.isControllerGroup = true;
         this.cache = new CachedAlloc(function () { return new ControllerStream(); }, function (resetMe) { return resetMe.resetStream(); });

@@ -13,6 +13,9 @@ var ControlSettings = /** @class */ (function () {
     ControlSettings.aimAnimDuration = 2.0;
     ControlSettings.speedWalk = 1.0;
     ControlSettings.speedFly = 3.0;
+    ControlSettings.flyLiftHeight = 0.1;
+    ControlSettings.flyLiftDuration = 1.5;
+    ControlSettings.flyLiftExponent = 3;
     return ControlSettings;
 }());
 ;
@@ -39,6 +42,12 @@ var TempleAvatarControls = /** @class */ (function () {
         this._tvAcross = new THREE.Vector3(1.0, 0, 0);
         this._tm1 = new THREE.Matrix4();
         this._te1 = new THREE.Euler();
+        this._flyLiftHeld = false;
+        this._flyLiftOffset = 0;
+        this._flyLiftFrom = 0;
+        this._flyLiftTarget = 0;
+        this._flyLiftStartTime = 0;
+        this._isFlyLiftAnimating = false;
         // Discrete rotation state
         this._lastRotationDirection = "none";
         this._discreteRotationThreshold = 0.5;
@@ -86,6 +95,36 @@ var TempleAvatarControls = /** @class */ (function () {
             _this.onTimeStepped(time);
         });
     }
+    TempleAvatarControls.prototype.updateFlyLiftState = function () {
+        var held = this.controlGroup.isFlyModifierHeld || this.controlGroup.getActives().some(function (control) { return control.isDown && !control.isEnd && control.mode === ControllerMode.Fly; });
+        if (held === this._flyLiftHeld)
+            return;
+        this._flyLiftHeld = held;
+        // Reverse from the currently displayed offset, including rapid taps.
+        this._flyLiftFrom = this._flyLiftOffset;
+        this._flyLiftTarget = held ? ControlSettings.flyLiftHeight : 0;
+        this._flyLiftStartTime = this.avatar.world.time.timeVirtualCurrent;
+        this._isFlyLiftAnimating = true;
+    };
+    TempleAvatarControls.prototype.updateFlyLift = function (time) {
+        if (!this._isFlyLiftAnimating)
+            return;
+        var progress = Math.max(0, Math.min(1, (time.timeVirtualCurrent - this._flyLiftStartTime) / ControlSettings.flyLiftDuration));
+        // Cubic ease-out: a quick lift/drop that slows smoothly to a stop.
+        var eased = 1 - Math.pow(1 - progress, ControlSettings.flyLiftExponent);
+        var offset = this._flyLiftFrom + (this._flyLiftTarget - this._flyLiftFrom) * eased;
+        var delta = offset - this._flyLiftOffset;
+        this._flyLiftOffset = offset;
+        this._isFlyLiftAnimating = progress < 1;
+        // Add only this frame's lift, preserving any altitude gained while flying.
+        this.avatar.pose.bodyPos.y += delta;
+        var held = this.avatar.focus.heldScene();
+        if (held) {
+            this._tv1.set(0, delta, 0);
+            this.convertWorldDeltaToHeldParentLocal(held, this._tv1, this._tv3);
+            held.position.add(this._tv3);
+        }
+    };
     TempleAvatarControls.prototype.updateHeldObjectRotationAnimation = function (time) {
         if (!this._isRotationAnimating) {
             return;
@@ -275,6 +314,7 @@ var TempleAvatarControls = /** @class */ (function () {
         this.updateHeldObjectRotationAnimation(time);
         this.updateHeldObjectPositionAnimation(time);
         this.updateVisualSnapAnimations(time);
+        this.updateFlyLift(time);
         // before controllers:
         this.avatar.pose.viewFovScale = 1.0;
         // controllers:
@@ -288,7 +328,7 @@ var TempleAvatarControls = /** @class */ (function () {
             }
         }
         // after controllers
-        if (anyDown || this._isRotationAnimating || this._isPositionAnimating || (this._activeVisualSnapFields.length > 0)) {
+        if (anyDown || this._isFlyLiftAnimating || this._isRotationAnimating || this._isPositionAnimating || (this._activeVisualSnapFields.length > 0)) {
             this.avatar.world.time.requestUpdate();
         }
         // overlay after controllers:
@@ -338,6 +378,7 @@ var TempleAvatarControls = /** @class */ (function () {
         if (control.isStart || control.isEnd) {
             //console.log("ControlMode='" + control.mode + "' go=" + control.isStart);
         }
+        this.updateFlyLiftState();
         this.onUseControl(control, null);
         var animateHand = false;
         if (animateHand) {

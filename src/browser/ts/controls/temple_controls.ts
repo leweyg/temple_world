@@ -88,6 +88,7 @@ class ControllerStream {
 }
 
 class ControllerGroup {
+    isFlyModifierHeld = false;
     isControllerGroup = true;
     cache : CachedAlloc<ControllerStream>;
     callbacks : Array<(arg:ControllerStream)=>void>;

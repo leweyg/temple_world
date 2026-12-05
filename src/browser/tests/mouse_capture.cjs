@@ -21,7 +21,7 @@ function setup() {
         exitPointerLock() { exits++; },
     });
     const canvas = Object.assign(target(), {
-        style: {}, requestPointerLock() { requests++; },
+        style: {}, scrollWidth: 800, scrollHeight: 600, setPointerCapture() {}, hasPointerCapture() {return true;}, requestPointerLock() { requests++; },
     });
     const window = target();
     const timers = new Map();
@@ -30,7 +30,7 @@ function setup() {
         setTimeout(fn) {timers.set(++timerId, fn); return timerId;},
         clearTimeout(id) {timers.delete(id);},
     });
-    for (const file of ['code/cachealloc', 'controls/temple_controls', 'controls/control_from_web', 'avatar/temple_avatar_controls']) {
+    for (const file of ['code/cachealloc', 'controls/temple_controls', 'controls/control_from_web', 'avatar/temple_controls_overlay', 'avatar/temple_avatar_controls']) {
         const code = fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
             .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
         vm.runInContext(code, context);
@@ -40,11 +40,21 @@ function setup() {
         connectAvatar(held = null) {
             context.input = input; context.held = held;
             vm.runInContext(`
-                var avatarControls = Object.create(TempleAvatarControls.prototype);
-                avatarControls.avatar = {focus: {heldScene: () => held}, world: {time: {requestUpdate() {}}}};
+                var avatarControls = new TempleAvatarControls({
+                    pose: {bodyPos: new THREE.Vector3()},
+                    focus: {heldScene: () => held},
+                    world: {worldScene: new THREE.Scene(), time: {
+                        timeVirtualCurrent: 0, requestUpdate() {}, listenToTime() {}
+                    }}
+                }, input.controlGroup);
                 avatarControls.onUseControl = () => {};
-                input.controlGroup.listenControllerEvent(c => avatarControls.onControllerEvent(c));
             `, context);
+        },
+        get avatarControls() {return vm.runInContext('avatarControls', context);},
+        stepLift(seconds) {
+            const controls = this.avatarControls;
+            controls.avatar.world.time.timeVirtualCurrent = seconds;
+            controls.updateFlyLift(controls.avatar.world.time);
         },
         expireTimers() {for (const fn of [...timers.values()]) fn();}, get requests() {return requests;}, get exits() {return exits;},
         menu() {document.fire('contextmenu', {target: canvas, pointerType: 'mouse'});},
@@ -137,6 +147,34 @@ function setup() {
     holding.press({button: 0, clientX: 10, clientY: 20});
     assert.equal(holding.input.findStreamById(holding.input.mouseFocusId).mode, 'RotatingObject');
     holding.window.fire('blur'); assert.equal(holding.input.controlGroup.getActives().length, 0);
+    const lift = setup(); lift.connectAvatar();
+    const key = (name) => lift.document.fire(name, {key: ' ', code: 'Space'});
+    const height = () => lift.avatarControls.avatar.pose.bodyPos.y;
+    const near = (actual, expected) => assert(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+    key('keydown'); lift.stepLift(0.75); near(height(), 0.0875);
+    key('keydown'); lift.stepLift(1.5); near(height(), 0.1);
+    lift.stepLift(3); near(height(), 0.1);
+    // Flight movement is preserved when the temporary lift is removed.
+    lift.avatarControls.avatar.pose.bodyPos.y += 2;
+    key('keyup'); lift.stepLift(3.75); near(height(), 2.0125);
+    lift.stepLift(4.5); near(height(), 2);
+    // Reversing before completion starts from the current height without a snap.
+    key('keydown'); lift.stepLift(4.95); const partial = height(); key('keyup'); near(height(), partial);
+    lift.stepLift(6.45); near(height(), 2);
+    const touch = (id) => ({pointerType: 'touch', pointerId: id, button: 0,
+        offsetX: 100, offsetY: 100, target: lift.canvas});
+    lift.canvas.fire('pointerdown', touch(1)); lift.stepLift(7.95); near(height(), 2.1);
+    // Overlapping Space/touch sources don't stack lifts or release early.
+    key('keydown'); lift.canvas.fire('pointerup', touch(1)); lift.stepLift(9.45); near(height(), 2.1);
+    key('keyup'); lift.stepLift(10.95); near(height(), 2);
+    lift.canvas.fire('pointerdown', touch(2)); lift.stepLift(12.45); near(height(), 2.1);
+    lift.canvas.fire('pointercancel', {...touch(2), type: 'pointercancel'}); lift.stepLift(13.95); near(height(), 2);
+    key('keydown'); lift.stepLift(15.45); lift.window.fire('blur'); lift.stepLift(16.95); near(height(), 2);
+    // The entry/exit effect carries held objects by the same world displacement.
+    const carry = setup(); const object = new THREE.Object3D(); carry.connectAvatar(object);
+    carry.document.fire('keydown', {key: ' ', code: 'Space'}); carry.stepLift(1.5); near(object.position.y, 0.1);
+    carry.document.fire('keyup', {key: ' ', code: 'Space'}); carry.stepLift(3); near(object.position.y, 0);
+    console.log('PASS: fly lift easing, standalone Space, touch/cancel, overlap, reversal, altitude preservation and carried objects');
     console.log('PASS: held mouse focus/rotate, captured aiming, Space walk/fly transitions and blur cleanup');
     console.log('PASS: wheel directions, units, limits, idle/focus/capture cleanup and gesture scope');
     console.log('PASS: capture exit, delayed/duplicate menus, button chords, Ctrl-click, pending cancellation, Escape and failures');

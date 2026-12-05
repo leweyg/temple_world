@@ -12,6 +12,7 @@ class ControlFromWeb {
     mouseFocusId = -224;
     mouseFocusPosition = new THREE.Vector2();
     spaceDown = false;
+    flyModifierEvent = new ControllerStream();
     wheelId = -223;
     wheelStopTimer : ReturnType<typeof setTimeout> | null = null;
     wheelIdleMilliseconds = 120;
@@ -95,7 +96,9 @@ class ControlFromWeb {
     }
 
     setSpaceDown(down:boolean) {
+        if (this.spaceDown === down) return;
         this.spaceDown = down;
+        this.controlGroup.isFlyModifierHeld = down;
         for (const id of [this.keysId, this.wheelId]) {
             const stream = this.findStreamById(id);
             if (!stream || stream.isButton) continue;
@@ -104,6 +107,8 @@ class ControlFromWeb {
             stream.isStart = false;
             this.controlGroup.onControllerEvent(stream);
         }
+        // Notify even when Space is held without WASD or scroll input.
+        this.controlGroup.onControllerEvent(this.flyModifierEvent);
     }
 
     onCapturedMouseMove(event:MouseEvent) {
