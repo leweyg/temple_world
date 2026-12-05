@@ -29,7 +29,7 @@ var TempleSpace = /** @class */ (function () {
             var pyramid = new TempleSpaceKalaChakra(k);
             var candle = new SpaceTrainingCandle(pyramid.scene, resource, world, function () { return null; }, {
                 name: 'PyramidFirstFloorCandle', position: pyramid.firstFloorCenter(),
-                scale: 3, lit: true, brightness: _this_1.offeringCompleted ? 1 : 0.5, red: true, movable: false, tall: true,
+                scale: 3, flameScale: 3.1, lit: true, brightness: _this_1.offeringCompleted ? 1 : 0.5, red: true, movable: false, tall: true,
             });
             _this_1.pyramidCandle = candle;
             k.addEventListener('removed', function () { return candle.disposeOffering(); });

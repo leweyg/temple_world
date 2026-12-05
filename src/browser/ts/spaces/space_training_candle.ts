@@ -15,6 +15,7 @@ interface CandleOptions {
     name?: string;
     position?: THREE.Vector3;
     scale?: number;
+    flameScale?: number;
     lit?: boolean;
     brightness?: number;
     red?: boolean;
@@ -99,11 +100,12 @@ class SpaceTrainingCandle extends TempleFieldBase {
         }
         this.light.distance *= options.scale ?? 1;
         this.flame.name = options.red ? 'Red offering flame' : 'Blue offering flame';
-        this.flame.position.y = this.flameHeight;
-        this.flame.scale.set(0.32, 0.44, 1);
+        const flameScale = options.flameScale ?? 1;
+        this.flame.position.y = this.flameHeight + 0.22 * (flameScale - 1);
+        this.flame.scale.set(0.32 * flameScale, 0.44 * flameScale, 1);
         this.flame.raycast = () => {};
         this.flame.visible = false; // Avoid a solid sprite before the texture is available.
-        this.light.position.y = this.flameHeight + 0.05;
+        this.light.position.y = this.flame.position.y + 0.05;
         this.sceneRoot.add(this.flame, this.light);
 
         const data = new ResourceData(this.resource_type, {mesh: this.sceneRoot}, this);
@@ -172,7 +174,11 @@ class SpaceTrainingCandle extends TempleFieldBase {
         const flicker = 0.86 + 0.09 * Math.sin(seconds * 17) + 0.05 * Math.sin(seconds * 31);
         this.light.intensity = 1.4 * flicker * Math.pow(this.options.scale ?? 1, 2) * this.brightness;
         this.flameMaterial.opacity = (0.8 + 0.2 * flicker) * this.brightness;
-        this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker), 0.44 * flicker, 1);
+        const flameScale = this.options.flameScale ?? 1;
+        this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker) * flameScale, 0.44 * flicker * flameScale, 1);
+        // Keep the flame base over its holder as the larger sprite flickers.
+        this.flame.position.y = this.flameHeight + 0.22 * flicker * (flameScale - 1);
+        this.light.position.y = this.flame.position.y + 0.05;
         if (this.atlas && this.texture) {
             const duration = this.atlas.durations.reduce((total, value) => total + value, 0);
             let phase = ((seconds % duration) + duration) % duration;

@@ -133,7 +133,7 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     context.pyramidRoot = pyramidRoot;
     context.floorCenter = vm.runInContext('Object.create(TempleSpaceKalaChakra.prototype).firstFloorCenter()', context);
     const large = vm.runInContext(`new SpaceTrainingCandle(pyramidRoot, new ResourceTree(), world, () => null,
-        {name: 'PyramidFirstFloorCandle', position: floorCenter, scale: 3, lit: true, brightness: 0.5, red: true, movable: false, tall: true})`, context);
+        {name: 'PyramidFirstFloorCandle', position: floorCenter, scale: 3, flameScale: 3.1, lit: true, brightness: 0.5, red: true, movable: false, tall: true})`, context);
     await large.assetsReady;
     imageLoads.shift()();
     step(106);
@@ -153,7 +153,11 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     const hiddenBody = large.sceneRoot.getObjectByName('Red candle body');
     assert(hiddenBody);
     assert.equal(hiddenBody.visible, false);
-    assert.equal(large.flame.position.y, candle.flame.position.y, 'large fire sits on its holder like the small fire');
+    const flickerAt106 = 0.86 + 0.09 * Math.sin(106 * 17) + 0.05 * Math.sin(106 * 31);
+    assert(Math.abs(large.flame.scale.y - 0.44 * flickerAt106 * 3.1) < 1e-10);
+    assert(Math.abs(large.flame.scale.x - 0.32 * (0.95 + 0.05 * flickerAt106) * 3.1) < 1e-10);
+    assert(Math.abs((large.flame.position.y - large.flame.scale.y / 2)
+        - (0.3 - 0.22 * flickerAt106)) < 1e-10, 'enlarged flame stays anchored over holder');
     hiddenBody.updateWorldMatrix(true, false);
     const bodyCenter = hiddenBody.getWorldPosition(new THREE.Vector3());
     const bodyRay = new THREE.Raycaster(bodyCenter.clone().add(new THREE.Vector3(0, 0, 3)), new THREE.Vector3(0, 0, -1));
