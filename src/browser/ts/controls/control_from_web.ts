@@ -145,7 +145,7 @@ class ControlFromWeb {
 
     onCapturedMouseMove(event:MouseEvent) {
         // Hover is activity too, even without pointer lock or an active gesture.
-        // Request one frame, not a realtime window or another input stream.
+        // Let the game clock schedule the input frame and its short idle tail.
         this.requestInputFrame();
         const focus = this.findStreamById(this.mouseFocusId);
         if (focus) {

@@ -23,6 +23,11 @@ class TempleTime {
     updateHzMax : number;
     updateRealtimeCountdown : number;
     updateCallbackInternal : ()=>void;
+    private normalUpdateRequested = false;
+    private mouseMovePending = false;
+    mouseTailDuration = 0.6;
+    mouseTailMaxDelta = 1 / 30;
+    private mouseTailStarted: number | null = null;
 
 
     constructor(requestRedrawCallback : ()=>void) {
@@ -63,7 +68,18 @@ class TempleTime {
         this.requestUpdate();
     }
 
+    requestMouseMoveUpdate() {
+        this.mouseMovePending = true;
+        this.mouseTailStarted = TempleTime.timeNowSeconds();
+        this.queueUpdate();
+    }
+
     requestUpdate(isForce=false) {
+        this.normalUpdateRequested = true;
+        this.queueUpdate(isForce);
+    }
+
+    private queueUpdate(isForce=false) {
         if (this.updateIsRequested && !isForce) {
             return; // already requested
         }
@@ -103,13 +119,13 @@ class TempleTime {
         const minTimeStep = 1.0 / this.updateHzMax;
         if (delta >= minTimeStep) {
             this.requestRedrawCallback();
-            if (this.isRealtimeActive()) {
-                this.requestUpdate();
+            if (this.isRealtimeActive() || this.mouseMovePending || (this.mouseTailStarted !== null && TempleTime.timeNowSeconds() - this.mouseTailStarted < this.mouseTailDuration)) {
+                this.queueUpdate();
             }
             return true;
         } else {
-            // request again:
-            this.requestUpdate();
+            // Scheduling alone must not turn a mouse tail into a full-speed update.
+            this.queueUpdate();
             return false;
         }
     }
@@ -125,7 +141,23 @@ class TempleTime {
         this.timeWallStep = delta;
         this.realDt = this.timeWallStep;
 
-        this.timeVirtualStep = delta * this.timeVirtualRate;
+        const normalSpeed = this.normalUpdateRequested || this.isRealtimeActive();
+        this.normalUpdateRequested = false;
+        let virtualDelta = delta;
+        if (this.mouseMovePending) {
+            this.mouseMovePending = false;
+            // Bound the initial hover frame too, including after a long idle.
+            if (!normalSpeed) virtualDelta = Math.min(delta, this.mouseTailMaxDelta);
+        } else if (this.mouseTailStarted !== null) {
+            const elapsed = Math.max(0, cur - this.mouseTailStarted);
+            // Wall time controls duration independently of render cadence.
+            // Decay to 1/32 speed, then stop rather than scheduling an infinite tail.
+            const decay = elapsed < this.mouseTailDuration
+                ? Math.exp(-Math.log(32) * elapsed / this.mouseTailDuration) : 0;
+            if (!normalSpeed) virtualDelta = Math.min(delta, this.mouseTailMaxDelta) * decay;
+            if (elapsed >= this.mouseTailDuration) this.mouseTailStarted = null;
+        }
+        this.timeVirtualStep = virtualDelta * this.timeVirtualRate;
         this.timeVirtualPrevious = this.timeVirtualCurrent;
         this.timeVirtualCurrent += this.timeVirtualStep;
         this.dt = this.timeVirtualStep;
