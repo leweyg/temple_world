@@ -51,6 +51,19 @@ var TempleCameraCollision = /** @class */ (function () {
             }
         };
         visit(scene);
+        // A sphere already touching a surface must still be able to slide or
+        // move away. Convex triangle distance cannot decrease along this path
+        // when its initial separation has a nonnegative directional derivative.
+        var motion = end.clone().sub(start);
+        var initialClosest = new THREE.Vector3();
+        for (var i = triangles.length - 1; i >= 0; i--) {
+            triangles[i].closestPointToPoint(start, initialClosest);
+            var separation = start.clone().sub(initialClosest);
+            var distance = separation.length();
+            if (distance >= radius - 1e-8 && distance <= radius + 0.0002
+                && separation.dot(motion) >= 0)
+                triangles.splice(i, 1);
+        }
         if (!triangles.length)
             return end.clone();
         var length = start.distanceTo(end);

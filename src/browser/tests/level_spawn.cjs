@@ -129,6 +129,10 @@ camera.updateMatrixWorld(true);
 const referenceScreenX = pose.bodyPos.clone().add(new THREE.Vector3(0, pose.viewUpHeadHeight, 0)).project(camera).x;
 avatar.world = {worldScene: new THREE.Group()};
 avatar.focus = {heldScene: () => null};
+// Isolate the initial two-stage response here; final safety sweeps use real
+// geometry in camera_collision.cjs rather than fractional-hit mocks.
+const validateClearance = pose.validateCameraClearance;
+pose.validateCameraClearance = () => {};
 // Outer-only hits ease, inner hits cap immediately, clear paths use one sweep.
 let innerFraction = 1;
 let outerFraction = 0.5;
@@ -167,6 +171,7 @@ for (let frame = 0; frame < 240; frame++) {
     assert(Math.abs(screenX - referenceScreenX) < 1e-9,
         'head screen X stays fixed while turning, moving and collision panning');
 }
+pose.validateCameraClearance = validateClearance;
 console.log('PASS: horizontal head framing during simultaneous turns and collision pan transitions');
 
 (async () => {

@@ -139,3 +139,38 @@ wall.position.x = 0;
 assert(Math.abs(collision.sweep(start, end, scene, [], innerRadius).z - (3 - innerRadius)) < 0.001);
 assert.equal(collision.radius, 0.36, 'inner sweep does not mutate outer radius');
 console.log('PASS: outer-only edge contact and 30%-radius inner wall clearance');
+
+const ceilingScene = new THREE.Group();
+const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBasicMaterial());
+ceiling.rotation.x = Math.PI / 2;
+ceiling.position.y = 2;
+ceilingScene.add(ceiling);
+const clearanceEye = new THREE.PerspectiveCamera(40, 1.6, 0.05, 100);
+const clearanceAvatar = {world: {worldScene: ceilingScene}, scene: new THREE.Group(), focus: {heldScene: () => null}};
+context.clearanceAvatar = clearanceAvatar;
+const clearancePose = vm.runInContext('new TempleAvatarPose(clearanceAvatar)', context);
+clearanceEye.position.set(0, 3, 5); // Final framing put the eye above the ceiling.
+clearancePose.validateCameraClearance(clearanceEye);
+assert(clearanceEye.position.y <= 2 - innerRadius + 1e-8,
+    'final framing cannot push the inner sphere into the ceiling');
+clearanceEye.position.set(2, 4, 6); // A large one-frame turn.
+clearancePose.validateCameraClearance(clearanceEye);
+assert(clearanceEye.position.y <= 2 - innerRadius + 1e-8);
+clearanceEye.position.set(0, 1, 3);
+clearancePose.validateCameraClearance(clearanceEye);
+assert(clearanceEye.position.distanceTo(new THREE.Vector3(0, 1, 3)) < 1e-8,
+    'camera can move away after ceiling contact');
+
+// Both radial orbit endpoints are safe, but the between-frame motion crosses
+// a thin wall. The temporal sweep must catch it.
+ceilingScene.remove(ceiling);
+const divider = new THREE.Mesh(new THREE.PlaneGeometry(2, 4), new THREE.MeshBasicMaterial());
+divider.rotation.y = Math.PI / 2;
+divider.position.set(0, 1, 4);
+ceilingScene.add(divider);
+clearancePose.previousCameraWorld = new THREE.Vector3(-2, 1, 4);
+clearanceEye.position.set(2, 1, 4);
+clearancePose.validateCameraClearance(clearanceEye);
+assert(clearanceEye.position.x <= -innerRadius + 1e-8,
+    'fast movement cannot tunnel between otherwise-clear orbit endpoints');
+console.log('PASS: post-framing ceiling clearance, fast camera motion and moving away from contact');

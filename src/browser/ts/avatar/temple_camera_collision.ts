@@ -40,6 +40,18 @@ class TempleCameraCollision {
             for (const child of object.children) visit(child);
         };
         visit(scene);
+        // A sphere already touching a surface must still be able to slide or
+        // move away. Convex triangle distance cannot decrease along this path
+        // when its initial separation has a nonnegative directional derivative.
+        const motion = end.clone().sub(start);
+        const initialClosest = new THREE.Vector3();
+        for (let i = triangles.length - 1; i >= 0; i--) {
+            triangles[i].closestPointToPoint(start, initialClosest);
+            const separation = start.clone().sub(initialClosest);
+            const distance = separation.length();
+            if (distance >= radius - 1e-8 && distance <= radius + 0.0002
+                && separation.dot(motion) >= 0) triangles.splice(i, 1);
+        }
         if (!triangles.length) return end.clone();
         const length = start.distanceTo(end);
         if (length < 1e-8) return start.clone();

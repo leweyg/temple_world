@@ -39,6 +39,7 @@ class TempleAvatarPose {
     private cameraClampOffset = new THREE.Vector3();
     private previousCameraOffset: THREE.Vector3 | null = null;
     private cameraCollision = new TempleCameraCollision();
+    private previousCameraWorld: THREE.Vector3 | null = null;
     cameraCollisionInnerRadiusScale = 0.3;
     cameraCollisionDuration = 0.3;
     cameraCollisionReleaseDuration = 0.3;
@@ -88,6 +89,7 @@ class TempleAvatarPose {
         this.viewFovScale = 1;
         this.cameraClampMode = null;
         this.previousCameraOffset = null;
+        this.previousCameraWorld = null;
         this.cameraClampOffset.set(0, 0, 0);
         this.collisionDistance = {value: 1, velocity: 0};
         this.collisionFraming = {value: 0, velocity: 0};
@@ -205,10 +207,30 @@ class TempleAvatarPose {
         if (collisionLimit) {
             this.limitCameraCollisionDepth(camScene, collisionLimit.origin, collisionLimit.target, collisionLimit.direction);
         }
+        if (world?.worldScene) this.validateCameraClearance(camScene);
         this.previousCameraOffset = camScene.position.clone().sub(this.bodyPos);
         camRaw.updateProjectionMatrix();
 
         view.postCameraMoved();
+    }
+
+    private validateCameraClearance(camera: THREE.Object3D) {
+        const scene = this.avatar.world.worldScene;
+        const origin = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0));
+        scene.localToWorld(origin);
+        const desired = camera.parent ? camera.parent.localToWorld(camera.position.clone()) : camera.position.clone();
+        const ignored = [this.avatar.scene];
+        const held = this.avatar.focus.heldScene();
+        if (held) ignored.push(held);
+        const radius = this.cameraCollision.radius * this.cameraCollisionInnerRadiusScale;
+        // Framing and easing change the sweep direction. Validate their final
+        // result, rather than relying on the earlier depth plane alone.
+        let safe = this.cameraCollision.sweep(origin, desired, scene, ignored, radius);
+        if (this.previousCameraWorld) {
+            safe = this.cameraCollision.sweep(this.previousCameraWorld, safe, scene, ignored, radius);
+        }
+        camera.position.copy(camera.parent ? camera.parent.worldToLocal(safe.clone()) : safe);
+        this.previousCameraWorld = safe.clone();
     }
 
     private limitCameraCollisionDepth(camera: THREE.Object3D, origin: THREE.Vector3,

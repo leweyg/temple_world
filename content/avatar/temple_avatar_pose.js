@@ -31,6 +31,7 @@ var TempleAvatarPose = /** @class */ (function () {
         this.cameraClampOffset = new THREE.Vector3();
         this.previousCameraOffset = null;
         this.cameraCollision = new TempleCameraCollision();
+        this.previousCameraWorld = null;
         this.cameraCollisionInnerRadiusScale = 0.3;
         this.cameraCollisionDuration = 0.3;
         this.cameraCollisionReleaseDuration = 0.3;
@@ -83,6 +84,7 @@ var TempleAvatarPose = /** @class */ (function () {
         this.viewFovScale = 1;
         this.cameraClampMode = null;
         this.previousCameraOffset = null;
+        this.previousCameraWorld = null;
         this.cameraClampOffset.set(0, 0, 0);
         this.collisionDistance = { value: 1, velocity: 0 };
         this.collisionFraming = { value: 0, velocity: 0 };
@@ -187,9 +189,30 @@ var TempleAvatarPose = /** @class */ (function () {
         if (collisionLimit) {
             this.limitCameraCollisionDepth(camScene, collisionLimit.origin, collisionLimit.target, collisionLimit.direction);
         }
+        if (world === null || world === void 0 ? void 0 : world.worldScene)
+            this.validateCameraClearance(camScene);
         this.previousCameraOffset = camScene.position.clone().sub(this.bodyPos);
         camRaw.updateProjectionMatrix();
         view.postCameraMoved();
+    };
+    TempleAvatarPose.prototype.validateCameraClearance = function (camera) {
+        var scene = this.avatar.world.worldScene;
+        var origin = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0));
+        scene.localToWorld(origin);
+        var desired = camera.parent ? camera.parent.localToWorld(camera.position.clone()) : camera.position.clone();
+        var ignored = [this.avatar.scene];
+        var held = this.avatar.focus.heldScene();
+        if (held)
+            ignored.push(held);
+        var radius = this.cameraCollision.radius * this.cameraCollisionInnerRadiusScale;
+        // Framing and easing change the sweep direction. Validate their final
+        // result, rather than relying on the earlier depth plane alone.
+        var safe = this.cameraCollision.sweep(origin, desired, scene, ignored, radius);
+        if (this.previousCameraWorld) {
+            safe = this.cameraCollision.sweep(this.previousCameraWorld, safe, scene, ignored, radius);
+        }
+        camera.position.copy(camera.parent ? camera.parent.worldToLocal(safe.clone()) : safe);
+        this.previousCameraWorld = safe.clone();
     };
     TempleAvatarPose.prototype.limitCameraCollisionDepth = function (camera, origin, target, direction) {
         var position = camera.parent ? camera.parent.localToWorld(camera.position.clone()) : camera.position.clone();
