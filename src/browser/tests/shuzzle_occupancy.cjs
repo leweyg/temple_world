@@ -123,4 +123,44 @@ heldBlock.setPosition(new THREE.Vector3(8, 0, 0));
 assert.deepEqual(outlineColors(), [0xffaa33, 0xffaa33, 0xffaa33],
     'moving out of the goal restores orange');
 assert(!puzzle.occupiedCells.has('0,0,0'), 'empty goal cells are not occupied');
-console.log('Shuzzle occupancy, carry-control and goal checks passed');
+// Release through the real focus path; retain a tilted quarter-turn orientation.
+const focusCode = fs.readFileSync(path.join(__dirname,
+    '../../../content/avatar/temple_avatar_focus.js'), 'utf8')
+    .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
+vm.runInContext(focusCode, context);
+context.testAvatar = controls.avatar;
+context.testAvatar.controls = controls;
+let requestedFrames = 0;
+context.testAvatar.world.time.requestUpdate = () => requestedFrames++;
+const focus = vm.runInContext('new TempleAvatarFocus(testAvatar)', context);
+controls.avatar.focus = focus;
+heldBlock.doFocusedChanged(false, false);
+heldBlock.setPosition(new THREE.Vector3(-2.3, 2.2, 0.35));
+heldBlock.sceneRoot.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+focus.ensureHeld(heldBlock);
+const logicalPosition = heldBlock.sceneRoot.position.clone();
+const orientation = heldBlock.sceneRoot.quaternion.clone();
+controls.updateVisualSnapAnimations({timeVirtualCurrent: 10, dt: 1 / 60});
+const visualPosition = heldBlock.mesh.getWorldPosition(new THREE.Vector3());
+puzzle.scene.worldToLocal(visualPosition);
+const endpoint = logicalPosition.clone().round();
+assert(visualPosition.distanceTo(endpoint) < logicalPosition.distanceTo(endpoint),
+    'held mesh is attracted toward the outlined endpoint');
+assert(visualPosition.distanceTo(endpoint) > 0, 'held attraction is partial');
+assert(heldBlock.sceneRoot.position.equals(logicalPosition), 'magnetism is visual only');
+const beforeReleaseCells = keys();
+const beforeReleaseVisual = heldBlock.mesh.getWorldPosition(new THREE.Vector3());
+focus.ensureHeld(null);
+assert(heldBlock.sceneRoot.position.equals(endpoint));
+assert(heldBlock.sceneRoot.quaternion.equals(orientation), 'release preserves X/Z orientation');
+assert.deepEqual(keys(), beforeReleaseCells, 'release matches the previously outlined cells');
+assert(heldBlock.mesh.getWorldPosition(new THREE.Vector3()).distanceTo(beforeReleaseVisual) < 1e-6,
+    'release starts without a visible jump');
+assert.equal(puzzle.occupancyLines.visible, false);
+assert(requestedFrames > 0);
+controls.updateVisualSnapAnimations({timeVirtualCurrent: 11, dt: 1 / 60});
+assert(controls._activeVisualSnapFields.includes(heldBlock), 'release animation survives dropping');
+controls.updateVisualSnapAnimations({timeVirtualCurrent: 11.2, dt: 0.2});
+assert.equal(heldBlock.mesh.position.length(), 0, 'released mesh settles exactly on the grid');
+assert(!controls._activeVisualSnapFields.includes(heldBlock), 'finished animation stops requesting frames');
+console.log('Shuzzle occupancy, carry, goal, magnetism and release checks passed');

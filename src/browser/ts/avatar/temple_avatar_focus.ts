@@ -37,6 +37,15 @@ class TempleAvatarFocus {
         if ((this.held == newHeld) && (this.centered == newCentered)) {
             return;
         }
+        if (this.held !== newHeld) {
+            // Keep release easing alive after the field is no longer held.
+            for (const field of [this.held, newHeld]) {
+                if (field && typeof (field as any).updateVisualSnapAnimation === 'function') {
+                    this.avatar.controls.ensureVisualSnapFieldTracked(field);
+                    this.avatar.world.time.requestUpdate();
+                }
+            }
+        }
         if (this.centered != newCentered) {
             console.log("Centered changing...");
             if (newCentered) console.assert(newCentered.is_focusable);

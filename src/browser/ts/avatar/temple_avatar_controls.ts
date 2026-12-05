@@ -201,6 +201,10 @@ class TempleAvatarControls {
     }
 
     updateVisualSnapAnimations(time:TempleTime) {
+        const heldField = this.avatar.focus.heldScene()?.userData.field;
+        if (typeof heldField?.updateVisualSnapAnimation === 'function') {
+            this.ensureVisualSnapFieldTracked(heldField);
+        }
         if (this._activeVisualSnapFields.length === 0) {
             return;
         }

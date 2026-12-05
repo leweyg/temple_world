@@ -181,6 +181,11 @@ var TempleAvatarControls = /** @class */ (function () {
         }
     };
     TempleAvatarControls.prototype.updateVisualSnapAnimations = function (time) {
+        var _a;
+        var heldField = (_a = this.avatar.focus.heldScene()) === null || _a === void 0 ? void 0 : _a.userData.field;
+        if (typeof (heldField === null || heldField === void 0 ? void 0 : heldField.updateVisualSnapAnimation) === 'function') {
+            this.ensureVisualSnapFieldTracked(heldField);
+        }
         if (this._activeVisualSnapFields.length === 0) {
             return;
         }

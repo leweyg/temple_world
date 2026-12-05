@@ -26,6 +26,16 @@ var TempleAvatarFocus = /** @class */ (function () {
         if ((this.held == newHeld) && (this.centered == newCentered)) {
             return;
         }
+        if (this.held !== newHeld) {
+            // Keep release easing alive after the field is no longer held.
+            for (var _i = 0, _a = [this.held, newHeld]; _i < _a.length; _i++) {
+                var field = _a[_i];
+                if (field && typeof field.updateVisualSnapAnimation === 'function') {
+                    this.avatar.controls.ensureVisualSnapFieldTracked(field);
+                    this.avatar.world.time.requestUpdate();
+                }
+            }
+        }
         if (this.centered != newCentered) {
             console.log("Centered changing...");
             if (newCentered)

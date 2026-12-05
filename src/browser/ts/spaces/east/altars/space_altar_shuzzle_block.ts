@@ -27,6 +27,9 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     rotationSnapAngle: number = Math.PI / 2;
     rotationSnapThreshold: number = Math.PI / 16;
     visualSnapDuration: number = 0.15;
+    magneticStrength: number = 0.35;
+    private magneticTarget = new THREE.Vector3();
+    private magneticInverseQuat = new THREE.Quaternion();
     isVisualSnapAnimating: boolean = false;
     visualSnapStartTime: number = 0;
     visualSnapStartPos = new THREE.Vector3();
@@ -91,32 +94,43 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     }
 
     updateVisualSnapAnimation(time: TempleTime): boolean {
-        if (!this.isVisualSnapAnimating) {
-            return false;
+        this.magneticTarget.set(0, 0, 0);
+        if (this.isHeld) {
+            // Mesh offsets are block-local; the attraction endpoint is puzzle-local.
+            this.magneticTarget.copy(this.snapPositionToGrid(this.sceneRoot.position))
+                .sub(this.sceneRoot.position).multiplyScalar(this.magneticStrength);
+            this.magneticInverseQuat.copy(this.sceneRoot.quaternion).invert();
+            this.magneticTarget.applyQuaternion(this.magneticInverseQuat);
         }
-
-        const elapsedTime = time.timeVirtualCurrent - this.visualSnapStartTime;
-        if (elapsedTime >= this.visualSnapDuration) {
-            this.mesh.position.copy(this.visualSnapZeroPos);
-            this.mesh.quaternion.identity();
-            this.isVisualSnapAnimating = false;
-            return false;
+        if (this.isVisualSnapAnimating) {
+            // A focus change can happen between clock ticks. Start release easing
+            // on the next tick rather than using a stale animation timestamp.
+            if (!Number.isFinite(this.visualSnapStartTime)) {
+                this.visualSnapStartTime = time.timeVirtualCurrent;
+            }
+            const t = Math.max(0, Math.min(1,
+                (time.timeVirtualCurrent - this.visualSnapStartTime) / this.visualSnapDuration));
+            const smoothT = t * t * (3.0 - 2.0 * t);
+            this.mesh.position.lerpVectors(this.visualSnapStartPos, this.magneticTarget, smoothT);
+            this.mesh.quaternion.copy(this.visualSnapStartQuat)
+                .slerp(this.visualSnapIdentityQuat, smoothT);
+            this.isVisualSnapAnimating = t < 1;
+        } else {
+            const alpha = 1 - Math.exp(-18 * Math.max(0, time.dt));
+            this.mesh.position.lerp(this.magneticTarget, alpha);
         }
-
-        const t = elapsedTime / this.visualSnapDuration;
-        const smoothT = t * t * (3.0 - 2.0 * t);
-        this.mesh.position.lerpVectors(this.visualSnapStartPos, this.visualSnapZeroPos, smoothT);
-        this.mesh.quaternion.copy(this.visualSnapStartQuat);
-        this.mesh.quaternion.slerp(this.visualSnapIdentityQuat, smoothT);
-        return true;
+        const settling = this.mesh.position.distanceToSquared(this.magneticTarget) > 0.000001;
+        if (!settling && !this.isVisualSnapAnimating) this.mesh.position.copy(this.magneticTarget);
+        return this.isVisualSnapAnimating || settling;
     }
 
-    snapToGrid() {
-        const snappedPos = this.snapPositionToGrid(this.sceneRoot.position);
-        this.sceneRoot.position.copy(snappedPos);
-        const nearestY = Math.round(this.getYRotation() / this.rotationSnapAngle) * this.rotationSnapAngle;
-        this.setYRotation(nearestY);
-        this.resetVisualSnapAnimation();
+    snapToGrid(animate: boolean = false) {
+        if (animate) this.captureVisualWorldTransform();
+        this.sceneRoot.position.copy(this.snapPositionToGrid(this.sceneRoot.position));
+        // Controls already rotate in quarter turns around all three axes.
+        // Preserve that orientation so release matches the outlined voxel cells.
+        if (animate) this.beginVisualSnapAnimation(Number.NaN);
+        else this.resetVisualSnapAnimation();
         this.onGridChanged?.();
     }
 
@@ -126,17 +140,6 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
             Math.round(position.y / this.gridSnapSize) * this.gridSnapSize,
             Math.round(position.z / this.gridSnapSize) * this.gridSnapSize
         );
-    }
-
-    private getYRotation(): number {
-        const euler = new THREE.Euler();
-        euler.setFromQuaternion(this.sceneRoot.quaternion, 'YXZ');
-        return euler.y;
-    }
-
-    private setYRotation(angle: number) {
-        const euler = new THREE.Euler(0, angle, 0, 'YXZ');
-        this.sceneRoot.quaternion.setFromEuler(euler);
     }
 
     private captureVisualWorldTransform() {
@@ -209,7 +212,8 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         this.mesh.material = isHeld ? this.matHeld : (isCentered ? this.matCentered : this.matDefault);
         if (this.isHeld !== isHeld) {
             this.isHeld = isHeld;
-            this.onGridChanged?.();
+            if (!isHeld) this.snapToGrid(true);
+            else this.onGridChanged?.();
         }
     }
 
