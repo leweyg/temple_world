@@ -67,7 +67,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
     __extends(SpaceTrainingCandle, _super);
     function SpaceTrainingCandle(sceneParent, resourceParent, world, offeringTargetWorld, options) {
         if (options === void 0) { options = {}; }
-        var _a, _b, _c, _d, _e;
+        var _a, _b, _c, _d, _e, _f;
         var _this = _super.call(this, (_a = options.name) !== null && _a !== void 0 ? _a : 'SpaceTrainingCandle', resourceParent, new TrainingCandleType()) || this;
         _this.world = world;
         _this.offeringTargetWorld = offeringTargetWorld;
@@ -81,6 +81,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.flame = new THREE.Sprite(_this.flameMaterial);
         _this.light = new THREE.PointLight(0x60bfff, 1.4, 4, 2);
         _this.isLit = true;
+        _this.brightness = 1;
         _this.isHeld = false;
         _this.onPlacementChanged = null;
         _this.onReleased = null;
@@ -93,9 +94,12 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         resourceParent.resourceAddChild(_this);
         _this.is_focusable = options.movable !== false;
         _this.isLit = (_b = options.lit) !== null && _b !== void 0 ? _b : true;
+        _this.brightness = THREE.MathUtils.clamp((_c = options.brightness) !== null && _c !== void 0 ? _c : 1, 0, 1);
+        _this.flameMaterial.opacity = _this.brightness;
+        _this.light.intensity *= _this.brightness;
         _this.light.visible = _this.isLit;
-        _this.sceneRoot.name = (_c = options.name) !== null && _c !== void 0 ? _c : 'SpaceTrainingCandle';
-        _this.sceneRoot.scale.setScalar((_d = options.scale) !== null && _d !== void 0 ? _d : 1);
+        _this.sceneRoot.name = (_d = options.name) !== null && _d !== void 0 ? _d : 'SpaceTrainingCandle';
+        _this.sceneRoot.scale.setScalar((_e = options.scale) !== null && _e !== void 0 ? _e : 1);
         _this.sceneRoot.visible = false; // Wait for the level's spawn pose before showing it.
         sceneParent.add(_this.sceneRoot);
         // A shallow offering plate, wider than the fire and smaller than the training plane.
@@ -125,7 +129,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             _this.flameMaterial.customProgramCacheKey = function () { return 'red-offering-flame'; };
             _this.light.color.setHex(0xff6030);
         }
-        _this.light.distance *= (_e = options.scale) !== null && _e !== void 0 ? _e : 1;
+        _this.light.distance *= (_f = options.scale) !== null && _f !== void 0 ? _f : 1;
         _this.flame.name = options.red ? 'Red offering flame' : 'Blue offering flame';
         _this.flame.position.y = _this.flameHeight;
         _this.flame.scale.set(0.32, 0.44, 1);
@@ -135,8 +139,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.sceneRoot.add(_this.flame, _this.light);
         var data = new ResourceData(_this.resource_type, { mesh: _this.sceneRoot }, _this);
         var instance = ResourceInstance.fromObject3D(_this.sceneRoot, data);
-        for (var _i = 0, _f = [_this.sceneRoot, plate, rim]; _i < _f.length; _i++) {
-            var object = _f[_i];
+        for (var _i = 0, _g = [_this.sceneRoot, plate, rim]; _i < _g.length; _i++) {
+            var object = _g[_i];
             object.userData.field = _this;
             object.userData.resInstPtr = instance;
         }
@@ -215,8 +219,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             return;
         var seconds = time.timeVirtualCurrent;
         var flicker = 0.86 + 0.09 * Math.sin(seconds * 17) + 0.05 * Math.sin(seconds * 31);
-        this.light.intensity = 1.4 * flicker * Math.pow((_d = this.options.scale) !== null && _d !== void 0 ? _d : 1, 2);
-        this.flameMaterial.opacity = 0.8 + 0.2 * flicker;
+        this.light.intensity = 1.4 * flicker * Math.pow((_d = this.options.scale) !== null && _d !== void 0 ? _d : 1, 2) * this.brightness;
+        this.flameMaterial.opacity = (0.8 + 0.2 * flicker) * this.brightness;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker), 0.44 * flicker, 1);
         if (this.atlas && this.texture) {
             var duration = this.atlas.durations.reduce(function (total, value) { return total + value; }, 0);
@@ -227,6 +231,11 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             }
             this.texture.offset.set((frame % this.atlas.columns) / this.atlas.columns, 1 - (Math.floor(frame / this.atlas.columns) + 1) / this.atlas.rows);
         }
+    };
+    SpaceTrainingCandle.prototype.setBrightness = function (brightness) {
+        this.brightness = THREE.MathUtils.clamp(brightness, 0, 1);
+        this.updateFromTime(this.world.time);
+        ResourceTree.RequestUpdate();
     };
     SpaceTrainingCandle.prototype.setLit = function (lit) {
         var _a;

@@ -29,7 +29,7 @@ var TempleSpace = /** @class */ (function () {
             var pyramid = new TempleSpaceKalaChakra(k);
             var candle = new SpaceTrainingCandle(pyramid.scene, resource, world, function () { return null; }, {
                 name: 'PyramidFirstFloorCandle', position: pyramid.firstFloorCenter(),
-                scale: 3, lit: _this_1.offeringCompleted, red: true, movable: false, tall: true,
+                scale: 3, lit: true, brightness: _this_1.offeringCompleted ? 1 : 0.5, red: true, movable: false, tall: true,
             });
             _this_1.pyramidCandle = candle;
             k.addEventListener('removed', function () { return candle.disposeOffering(); });
@@ -56,11 +56,12 @@ var TempleSpace = /** @class */ (function () {
         this.lights = new TempleLights(this.scene);
     }
     TempleSpace.prototype.onOfferingReleased = function (offering) {
-        var _a, _b;
+        var _a, _b, _c;
         if (this.offeringCompleted || !((_a = this.trainingBoxes) === null || _a === void 0 ? void 0 : _a.supportsOffering(offering.sceneRoot)))
             return;
         this.offeringCompleted = true;
-        (_b = this.pyramidCandle) === null || _b === void 0 ? void 0 : _b.setLit(true);
+        (_b = this.pyramidCandle) === null || _b === void 0 ? void 0 : _b.setBrightness(1);
+        (_c = this.pyramidCandle) === null || _c === void 0 ? void 0 : _c.setLit(true);
     };
     TempleSpace.prototype.testLevelLeaving = function () {
         var _this = this;

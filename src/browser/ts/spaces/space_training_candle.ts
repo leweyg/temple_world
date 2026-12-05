@@ -16,6 +16,7 @@ interface CandleOptions {
     position?: THREE.Vector3;
     scale?: number;
     lit?: boolean;
+    brightness?: number;
     red?: boolean;
     movable?: boolean;
     tall?: boolean;
@@ -38,6 +39,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
     flame = new THREE.Sprite(this.flameMaterial);
     light = new THREE.PointLight(0x60bfff, 1.4, 4, 2);
     isLit = true;
+    brightness = 1;
     isHeld = false;
     onPlacementChanged: ((candle: SpaceTrainingCandle) => void) | null = null;
     onReleased: ((candle: SpaceTrainingCandle) => void) | null = null;
@@ -56,6 +58,9 @@ class SpaceTrainingCandle extends TempleFieldBase {
         resourceParent.resourceAddChild(this);
         this.is_focusable = options.movable !== false;
         this.isLit = options.lit ?? true;
+        this.brightness = THREE.MathUtils.clamp(options.brightness ?? 1, 0, 1);
+        this.flameMaterial.opacity = this.brightness;
+        this.light.intensity *= this.brightness;
         this.light.visible = this.isLit;
         this.sceneRoot.name = options.name ?? 'SpaceTrainingCandle';
         this.sceneRoot.scale.setScalar(options.scale ?? 1);
@@ -165,8 +170,8 @@ class SpaceTrainingCandle extends TempleFieldBase {
         if (!this.isLit) return;
         const seconds = time.timeVirtualCurrent;
         const flicker = 0.86 + 0.09 * Math.sin(seconds * 17) + 0.05 * Math.sin(seconds * 31);
-        this.light.intensity = 1.4 * flicker * Math.pow(this.options.scale ?? 1, 2);
-        this.flameMaterial.opacity = 0.8 + 0.2 * flicker;
+        this.light.intensity = 1.4 * flicker * Math.pow(this.options.scale ?? 1, 2) * this.brightness;
+        this.flameMaterial.opacity = (0.8 + 0.2 * flicker) * this.brightness;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker), 0.44 * flicker, 1);
         if (this.atlas && this.texture) {
             const duration = this.atlas.durations.reduce((total, value) => total + value, 0);
@@ -178,6 +183,12 @@ class SpaceTrainingCandle extends TempleFieldBase {
             this.texture.offset.set((frame % this.atlas.columns) / this.atlas.columns,
                 1 - (Math.floor(frame / this.atlas.columns) + 1) / this.atlas.rows);
         }
+    }
+
+    setBrightness(brightness: number) {
+        this.brightness = THREE.MathUtils.clamp(brightness, 0, 1);
+        this.updateFromTime(this.world.time);
+        ResourceTree.RequestUpdate();
     }
 
     setLit(lit: boolean) {
