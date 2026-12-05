@@ -330,3 +330,36 @@ for (const block of game.blocks) {
     assert.equal(block.matHeld.color.getHex(), 0xadccff);
 }
 console.log('PASS: tiled UVs, shared color/normal textures, smooth material and focus tints');
+
+// Dropping while hovered must not leave green behind when the view moves away.
+for (const file of ['fields/temple_field_contacts', 'avatar/temple_avatar_view']) {
+    const code = fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
+        .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
+    vm.runInContext(code, context);
+}
+const hoverView = vm.runInContext('new TempleAvatarView(testAvatar, new THREE.PerspectiveCamera())', context);
+let hoverHit = {object: heldBlock.mesh};
+hoverView.targetContact.updateNearestContactSync = () => hoverHit;
+focus.ensureHeld(null);
+hoverView.postCameraMoved();
+assert.equal(heldBlock.mesh.material, heldBlock.matCentered);
+focus.ensureHeld(heldBlock);
+assert.equal(heldBlock.mesh.material, heldBlock.matHeld);
+focus.ensureHeld(null);
+assert.equal(heldBlock.mesh.material, heldBlock.matCentered, 'drop retains green only while hovered');
+hoverHit = null;
+hoverView.postCameraMoved();
+assert.equal(heldBlock.mesh.material, heldBlock.matDefault, 'looking away clears dropped highlight');
+assert.equal(focus.centered, null);
+hoverHit = {object: heldBlock.mesh};
+hoverView.postCameraMoved();
+hoverHit = {object: puzzle.blocks[0].mesh};
+hoverView.postCameraMoved();
+assert.equal(heldBlock.mesh.material, heldBlock.matDefault, 'changing targets clears previous highlight');
+assert.equal(puzzle.blocks[0].mesh.material, puzzle.blocks[0].matCentered);
+focus.ensureHeld(heldBlock);
+hoverHit = null;
+hoverView.postCameraMoved();
+assert.equal(heldBlock.mesh.material, heldBlock.matHeld, 'hover clearing does not clear held blue');
+assert.equal(puzzle.blocks[0].mesh.material, puzzle.blocks[0].matDefault);
+console.log('PASS: dropped hover clears on miss/target change while held color is preserved');

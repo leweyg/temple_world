@@ -38,10 +38,10 @@ var TempleAvatarView = /** @class */ (function () {
                 //console.log("Hit not focusable.");
             }
         }
-        if (this.centerField != hitField) {
-            //console.log("Center field changed...");
-            this.centerField = hitField;
-        }
+        this.centerField = hitField;
+        // Hover follows the latest ray hit even outside aim mode. Synchronize
+        // every hit-test because dropping/aim controls can also change focus.
+        this.avatar.focus.ensureCentered(hitField);
     };
     return TempleAvatarView;
 }());
