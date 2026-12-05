@@ -1,5 +1,6 @@
 
 import * as THREE from 'three';
+import type { TempleTime } from '../temple_time.js';
 
 class TempleSpaceMapBuilder {
     scene : THREE.Object3D;
@@ -20,11 +21,38 @@ class TempleSpaceMapBuilder {
     // Twice the original map half-width, independent of zoom.
     hologramCropRadius = 1.35;
 
-    updateHologram(camera: THREE.Camera, playerWorld: THREE.Vector3, templeLines: THREE.LineSegments | null = null) {
+    hologramEnabled = true;
+    hologramToggleDuration = 0.5;
+    private hologramToggleOpacity = 1;
+    private hologramToggleFrom = 1;
+    private hologramToggleElapsed = 0.5;
+
+    private hologramPitchFade(camera: THREE.Camera) {
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
         const pitch = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)));
         const t = THREE.MathUtils.clamp((pitch - 32) / (45 - 32), 0, 1);
-        if (t <= 0) {
+        return t * t * (3 - 2 * t);
+    }
+
+    tryToggleHologram(camera: THREE.Camera, time: TempleTime): boolean {
+        // Check pitch fade independently of the toggle, so an off map can be re-enabled.
+        if (this.hologramPitchFade(camera) <= 0.33) return false;
+        this.hologramEnabled = !this.hologramEnabled;
+        this.hologramToggleFrom = this.hologramToggleOpacity;
+        this.hologramToggleElapsed = 0;
+        time.requestRealtimeForDuration(this.hologramToggleDuration + 0.1);
+        return true;
+    }
+
+    updateHologram(camera: THREE.Camera, playerWorld: THREE.Vector3,
+        templeLines: THREE.LineSegments | null = null, time?: TempleTime) {
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+        this.hologramToggleElapsed += Math.max(0, time?.realDt ?? 0);
+        const fadeT = Math.min(1, this.hologramToggleElapsed / this.hologramToggleDuration);
+        this.hologramToggleOpacity = THREE.MathUtils.lerp(this.hologramToggleFrom,
+            this.hologramEnabled ? 1 : 0, fadeT * fadeT * (3 - 2 * fadeT));
+        const opacity = this.hologramPitchFade(camera) * this.hologramToggleOpacity * 0.8;
+        if (opacity <= 0) {
             if (this.hologram) this.hologram.visible = false;
             return; // No minimap allocation or draw calls until it starts fading in.
         }
@@ -72,7 +100,7 @@ class TempleSpaceMapBuilder {
         const anchorWorld = camera.getWorldPosition(new THREE.Vector3())
             .addScaledVector(anchorDirection, this.hologramDistance);
         this.hologram.position.copy(camera.worldToLocal(anchorWorld));
-        this.hologramMaterial!.uniforms.uHologramOpacity.value = t * t * (3 - 2 * t) * 0.8;
+        this.hologramMaterial!.uniforms.uHologramOpacity.value = opacity;
         // Heading-up map, centered on the player rather than on the terrain bounds.
         this.mesh.updateWorldMatrix(true, false);
         const localPlayer = this.mesh.worldToLocal(playerWorld.clone());

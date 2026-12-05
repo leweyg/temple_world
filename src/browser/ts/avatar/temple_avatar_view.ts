@@ -26,7 +26,7 @@ class TempleAvatarView {
     postCameraMoved() {
         const world = this.avatar.world;
         world.space?.terrainMap?.updateHologram(this.cameraThree,
-            this.avatar.scene.getWorldPosition(new THREE.Vector3()), world.space.temple?.lines ?? null);
+            this.avatar.scene.getWorldPosition(new THREE.Vector3()), world.space.temple?.lines ?? null, world.time);
         const origin = this.cameraThree.position;
 
         this.forwardWorld.copy(this.forwardLocal);

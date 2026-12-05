@@ -480,7 +480,7 @@ var TempleAvatarControls = /** @class */ (function () {
         }
     };
     TempleAvatarControls.prototype.onUseControl_LookOrAim = function (control, time, isAim) {
-        var _a, _b, _c, _d;
+        var _a, _b, _c, _d, _e, _f;
         if (time == null && !control.isRelativeLook) {
             // start/stop stuff:
             if (isAim && (control.isStart || control.isEnd)) {
@@ -489,6 +489,11 @@ var TempleAvatarControls = /** @class */ (function () {
                 var oldHeld = this.avatar.focus.held;
                 if (control.isEnd) {
                     console.log("Aim end...");
+                    if (!oldHeld && !this.avatar.focus.centered && !this.avatar.view.latestCenterField()
+                        && control.isGestureTap && !control.isGestureDrag
+                        && ((_b = (_a = this.avatar.world.space) === null || _a === void 0 ? void 0 : _a.terrainMap) === null || _b === void 0 ? void 0 : _b.tryToggleHologram(this.avatar.view.cameraThree, time))) {
+                        return;
+                    }
                     if (oldHeld) {
                         if (control.isGestureDrag) {
                             console.log("Hold was held due to drag.");
@@ -556,13 +561,13 @@ var TempleAvatarControls = /** @class */ (function () {
             var heldOffset = this._tv1;
             var rotateOriginWorld = this.avatar.scene.getWorldPosition(this._tv4);
             heldOffset.copy(heldScene.position);
-            (_a = heldScene.parent) === null || _a === void 0 ? void 0 : _a.localToWorld(heldOffset);
+            (_c = heldScene.parent) === null || _c === void 0 ? void 0 : _c.localToWorld(heldOffset);
             heldOffset.sub(rotateOriginWorld);
             heldOffset.applyQuaternion(deltaQuat);
             heldOffset.add(rotateOriginWorld);
-            (_b = heldScene.parent) === null || _b === void 0 ? void 0 : _b.worldToLocal(heldOffset);
+            (_d = heldScene.parent) === null || _d === void 0 ? void 0 : _d.worldToLocal(heldOffset);
             heldScene.position.copy(heldOffset);
-            (_d = (_c = heldScene.userData.field) === null || _c === void 0 ? void 0 : _c.doTransformChanged) === null || _d === void 0 ? void 0 : _d.call(_c);
+            (_f = (_e = heldScene.userData.field) === null || _e === void 0 ? void 0 : _e.doTransformChanged) === null || _f === void 0 ? void 0 : _f.call(_e);
         }
     };
     TempleAvatarControls.prototype.onUseControl_RotatingObject = function (control, time, isAim) {

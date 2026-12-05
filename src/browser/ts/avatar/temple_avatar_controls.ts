@@ -520,6 +520,11 @@ class TempleAvatarControls {
                 const oldHeld = this.avatar.focus.held;
                 if (control.isEnd) {
                     console.log("Aim end...");
+                    if (!oldHeld && !this.avatar.focus.centered && !this.avatar.view.latestCenterField()
+                        && control.isGestureTap && !control.isGestureDrag
+                        && this.avatar.world.space?.terrainMap?.tryToggleHologram(this.avatar.view.cameraThree, time)) {
+                        return;
+                    }
                     if (oldHeld) {
                         if (control.isGestureDrag) {
                             console.log("Hold was held due to drag.");
