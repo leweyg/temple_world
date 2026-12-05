@@ -6,6 +6,8 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.hologramHeading = null;
         this.hologramMesh = null;
         this.hologramMaterial = null;
+        this.hologramTemple = null;
+        this.hologramTempleMaterial = null;
         this.hologramDistance = 4;
         this.hologramScale = 0.006;
         this.hologramZoom = 4;
@@ -37,8 +39,9 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.mesh.position.set(0, 0, this.startOffsetZ);
         this.scene.add(this.mesh);
     }
-    TempleSpaceMapBuilder.prototype.updateHologram = function (camera, playerWorld) {
+    TempleSpaceMapBuilder.prototype.updateHologram = function (camera, playerWorld, templeLines) {
         var _this = this;
+        if (templeLines === void 0) { templeLines = null; }
         var forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
         var pitch = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)));
         var t = THREE.MathUtils.clamp((pitch - 32) / (45 - 32), 0, 1);
@@ -72,9 +75,12 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
             this.hologramMesh.renderOrder = 5;
             this.hologramHeading.add(this.hologramMesh);
             this.parentScene.addEventListener('removed', function () {
-                var _a, _b;
+                var _a, _b, _c;
                 (_a = _this.hologram) === null || _a === void 0 ? void 0 : _a.removeFromParent();
                 (_b = _this.hologramMaterial) === null || _b === void 0 ? void 0 : _b.dispose();
+                (_c = _this.hologramTempleMaterial) === null || _c === void 0 ? void 0 : _c.dispose();
+                _this.hologramTemple = null;
+                _this.hologramTempleMaterial = null;
                 _this.hologram = null;
             });
         }
@@ -100,6 +106,43 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         var terrainRotation = new THREE.Quaternion();
         this.mesh.getWorldQuaternion(terrainRotation);
         this.hologramHeading.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading).multiply(terrainRotation);
+        this.updateTempleHologram(templeLines);
+    };
+    TempleSpaceMapBuilder.prototype.updateTempleHologram = function (source) {
+        if (!source) {
+            if (this.hologramTemple)
+                this.hologramTemple.visible = false;
+            return;
+        }
+        if (!this.hologramTemple) {
+            this.hologramTempleMaterial = new THREE.ShaderMaterial({
+                uniforms: {
+                    opacity: this.hologramMaterial.uniforms.uHologramOpacity,
+                    cropRadius: this.hologramMaterial.uniforms.uHologramCropRadius,
+                    cropCenter: { value: new THREE.Vector3() }
+                },
+                vertexShader: "\n                    varying vec3 mapWorldPosition;\n                    void main() {\n                        vec4 world = modelMatrix * vec4(position, 1.0);\n                        mapWorldPosition = world.xyz;\n                        gl_Position = projectionMatrix * viewMatrix * world;\n                    }",
+                fragmentShader: "\n                    uniform float opacity;\n                    uniform float cropRadius;\n                    uniform vec3 cropCenter;\n                    varying vec3 mapWorldPosition;\n                    void main() {\n                        float radius = length(mapWorldPosition - cropCenter);\n                        if (radius >= cropRadius) discard;\n                        float edgeFade = 1.0 - smoothstep(cropRadius * 0.94, cropRadius, radius);\n                        gl_FragColor = vec4(0.75, 1.0, 1.0, opacity * edgeFade);\n                    }",
+                transparent: true, depthWrite: false, depthTest: false,
+                blending: THREE.AdditiveBlending
+            });
+            // Reuse the temple's structural edges, excluding all solid meshes.
+            this.hologramTemple = new THREE.LineSegments(source.geometry, this.hologramTempleMaterial);
+            this.hologramTemple.name = 'Sky temple wireframe';
+            this.hologramTemple.raycast = function () { };
+            this.hologramTemple.userData.cameraCollision = false;
+            this.hologramTemple.matrixAutoUpdate = false;
+            this.hologramTemple.renderOrder = 6;
+            this.hologramTemple.frustumCulled = false;
+            this.hologramMesh.add(this.hologramTemple);
+        }
+        this.hologramTemple.geometry = source.geometry;
+        this.hologramTemple.visible = true;
+        source.updateWorldMatrix(true, false);
+        // Both sources may live under independently transformed level resources.
+        this.hologramTemple.matrix.copy(this.mesh.matrixWorld).invert().multiply(source.matrixWorld);
+        this.hologram.updateWorldMatrix(true, true);
+        this.hologram.getWorldPosition(this.hologramTempleMaterial.uniforms.cropCenter.value);
     };
     TempleSpaceMapBuilder.prototype.indexFromXY = function (x, y) {
         return (y * this.surfaceShape[0]) + x;

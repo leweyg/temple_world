@@ -18,6 +18,7 @@ class TempleSpace {
     resources:ResourceTree;
     lights : TempleLights;
     terrainMap: TempleSpaceMapBuilder | null = null;
+    temple: TempleSpaceKalaChakra | null = null;
     trainingBoxes: SpaceTrainingBoxes | null = null;
     pyramidCandle: SpaceTrainingCandle | null = null;
     offeringCompleted = false;
@@ -43,6 +44,10 @@ class TempleSpace {
         });
         this.registerLevelByCallback("KalaChakra", (k, resource) => {
             const pyramid = new TempleSpaceKalaChakra(k);
+            this.temple = pyramid;
+            k.addEventListener('removed', () => {
+                if (this.temple === pyramid) this.temple = null;
+            });
             const candle = new SpaceTrainingCandle(pyramid.scene, resource, world, () => null, {
                 name: 'PyramidFirstFloorCandle', position: pyramid.firstFloorCenter(),
                 scale: 3, flameScale: 3.1, flameCenterHeight: -0.02, flameLiftFraction: 0.3, lit: true, brightness: this.offeringCompleted ? 1 : 0.5, red: true, movable: false, tall: true,

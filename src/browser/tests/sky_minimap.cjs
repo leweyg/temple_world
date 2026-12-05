@@ -57,6 +57,31 @@ for (const yaw of [0, 0.7, Math.PI / 2, Math.PI]) {
     const heading = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
     assert(map.hologramHeading.quaternion.angleTo(heading) < 1e-7, 'terrain turns with view heading');
 }
+const templeParent = new THREE.Group();
+templeParent.position.set(2, 0.2, -26.2725);
+templeParent.rotation.y = 0.3;
+const templeLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-2, 0, 0), new THREE.Vector3(2, 4, 0)
+]), new THREE.LineBasicMaterial());
+templeParent.add(templeLines);
+map.updateHologram(camera, player, templeLines);
+assert.equal(map.hologramTemple.geometry, templeLines.geometry, 'reuse structural edges only');
+assert.equal(map.hologramTemple.type, 'LineSegments');
+assert.equal(map.hologramTempleMaterial.uniforms.opacity, map.hologramMaterial.uniforms.uHologramOpacity);
+assert.equal(map.hologramTempleMaterial.uniforms.cropRadius, map.hologramMaterial.uniforms.uHologramCropRadius);
+const templePoint = new THREE.Vector3(2, 4, 0);
+const originalWorld = templeLines.localToWorld(templePoint.clone());
+const miniatureWorld = map.hologramTemple.localToWorld(templePoint.clone());
+const expectedWorld = originalWorld.sub(player).multiplyScalar(map.hologramScale * map.hologramZoom)
+    .add(map.hologram.getWorldPosition(new THREE.Vector3()));
+assert(miniatureWorld.distanceTo(expectedWorld) < 1e-8, 'temple matches real terrain/player-relative placement');
+const templeHits = [];
+map.hologramTemple.raycast(new THREE.Raycaster(), templeHits);
+assert.equal(templeHits.length, 0);
+assert.equal(map.hologramTemple.userData.cameraCollision, false);
+assert(map.hologramTempleMaterial.fragmentShader.includes('if (radius >= cropRadius) discard;'));
+map.updateHologram(camera, player, null);
+assert.equal(map.hologramTemple.visible, false, 'unloaded temple is hidden');
 look(20);
 assert.equal(map.hologram.visible, false, 'hidden hologram submits no draw calls');
 look(45);
