@@ -64,6 +64,41 @@ function setup() {
     };
 }
 (async () => {
+    // The entry press drives actual aim/zoom before and after pointer lock.
+    const entry = setup(); entry.connectAvatar();
+    const entryControls = entry.avatarControls;
+    delete entryControls.onUseControl;
+    Object.assign(entryControls.avatar.pose, {
+        viewFacing: new THREE.Vector3(0, 0, -1), adjustCameraForViewFacing() {}, viewFovScale: 1
+    });
+    let picks = 0;
+    const pickedField = {};
+    entryControls.avatar.view = {latestCenterField: () => pickedField};
+    entryControls.avatar.focus.ensureCentered = () => {};
+    entryControls.avatar.focus.ensureFocus = field => {assert.equal(field, pickedField); picks++;};
+    entryControls.avatar.world.time.requestRealtimeForDuration = () => {};
+    entry.press({button: 0, clientX: 20, clientY: 20});
+    const entryStream = entry.input.findStreamById(entry.input.mouseFocusId);
+    assert.equal(entryStream.mode, 'Aim');
+    entryControls.onUseControl(entryStream, {dt: 1 / 60});
+    assert.equal(entryControls.avatar.pose.viewFovScale, 0.61, 'first hold zooms while capture is pending');
+    entry.lock();
+    assert.equal(entry.input.findStreamById(entry.input.mouseFocusId), entryStream);
+    entryControls.avatar.pose.viewFovScale = 1;
+    entryControls.onUseControl(entryStream, {dt: 1 / 60});
+    assert.equal(entryControls.avatar.pose.viewFovScale, 0.61, 'first hold remains zoomed after capture');
+    assert.equal(picks, 0, 'capture transition does not release the gesture');
+    entry.document.fire('mouseup', {button: 0});
+    assert.equal(picks, 1, 'entry hold releases through normal focus pickup');
+    const failedEntry = setup(); failedEntry.connectAvatar();
+    failedEntry.canvas.requestPointerLock = () => {throw new Error('capture denied');};
+    failedEntry.press({button: 0});
+    assert.equal(failedEntry.input.findStreamById(failedEntry.input.mouseFocusId), null,
+        'synchronous capture failure cancels entry focus');
+    const cancelledEntry = setup(); cancelledEntry.connectAvatar();
+    cancelledEntry.press({button: 0}); cancelledEntry.document.fire('pointerlockerror');
+    assert.equal(cancelledEntry.input.findStreamById(cancelledEntry.input.mouseFocusId), null);
+    console.log('PASS: first-click real focus zoom, capture continuity, pickup and failure cleanup');
     // Rotation consumes fresh mouse distance, not elapsed time or a held stick.
     const rotating = setup();
     const heldObject = new THREE.Group();
@@ -162,13 +197,16 @@ function setup() {
     const desktop = setup(); desktop.connectAvatar();
     desktop.press({button: 0, target: {}}); assert.equal(desktop.requests, 0);
     desktop.press({button: 0, detail: 1}); assert.equal(desktop.requests, 1);
-    assert.equal(desktop.input.findStreamById(desktop.input.mouseFocusId), null);
+    const firstHold = desktop.input.findStreamById(desktop.input.mouseFocusId);
+    assert.equal(firstHold.mode, 'Aim');
+    assert.equal(firstHold.isDown, true);
     desktop.press({button: 0, detail: 2}); assert.equal(desktop.requests, 1);
     assert.equal(desktop.input.mouseCaptureWanted, true);
     desktop.lock(); desktop.press({button: 0, detail: 2, clientX: 10, clientY: 20});
     desktop.canvas.fire('dblclick'); assert.equal(desktop.exits, 0);
     let focus = desktop.input.findStreamById(desktop.input.mouseFocusId);
     assert.equal(focus.mode, 'Aim'); assert.equal(focus.isDown, true);
+    assert.equal(focus, firstHold, 'capture preserves the first focus gesture');
     desktop.document.fire('mouseup', {button: 2}); assert.equal(focus.isDown, true);
     desktop.document.fire('mouseup', {button: 0});
     assert.equal(desktop.input.findStreamById(desktop.input.mouseFocusId), null);

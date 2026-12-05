@@ -51,6 +51,7 @@ class ControlFromWeb {
         } catch (error) {
             this.mouseCapturePending = false;
             this.mouseCaptureWanted = false;
+            this.stopMouseFocus(true);
             this.updateInputStatus();
         }
     }
@@ -61,12 +62,11 @@ class ControlFromWeb {
             && (event.target === this.domElement || this.isMouseCaptured)) {
             event.preventDefault();
             if (event.detail !== 2) this.suppressCaptureDoubleClick = false;
+            const requestCapture = !this.isMouseCaptured && !this.mouseCapturePending;
             if (!this.isMouseCaptured) {
-                // The entry click only captures; it must not also grab/focus.
-                // Repeated clicks while the request is pending must not cancel it.
+                // The entry press is a real focus hold, even while mouse capture
+                // is pending. Repeated presses must not cancel the capture request.
                 this.suppressCaptureDoubleClick = true;
-                if (!this.mouseCapturePending) void this.toggleMouseCapture();
-                return;
             }
             if (!this.findStreamById(this.mouseFocusId)) {
                 const stream = this.controlGroup.beginStream();
@@ -80,6 +80,7 @@ class ControlFromWeb {
                 this.controlGroup.onControllerEvent(stream);
                 stream.isStart = false;
             }
+            if (requestCapture) void this.toggleMouseCapture();
             return;
         }
         const isSecondary = event.button === 2 || (event.button === 0 && event.ctrlKey);
@@ -283,7 +284,8 @@ class ControlFromWeb {
             if (document.hidden) this.clearDesktopInput();
         });
         document.addEventListener('pointerlockchange', () => {
-            this.stopMouseFocus(true);
+            const preserveFocus = this.isMouseCaptured && this.mouseCaptureWanted;
+            if (!preserveFocus) this.stopMouseFocus(true);
             this.stopWheel();
             this.mouseCapturePending = false;
             if (this.isMouseCaptured && !this.mouseCaptureWanted) {
@@ -294,6 +296,13 @@ class ControlFromWeb {
             // Clear drag sticks when entering or leaving relative mouse control.
             for (const stream of [...this.controlGroup.getActives()]) {
                 if (stream.rawId === this.keysId || this.touchIds.has(stream.rawId)) continue;
+                if (preserveFocus && stream.rawId === this.mouseFocusId) {
+                    // Continue the same gesture using relative input, without
+                    // carrying an unlocked drag-stick offset into captured aim.
+                    stream.unitCurrent.set(0, 0, 0);
+                    stream.rawDelta.set(0, 0, 0);
+                    continue;
+                }
                 stream.isDown = false;
                 stream.isStart = false;
                 stream.isEnd = true;
@@ -306,6 +315,7 @@ class ControlFromWeb {
         document.addEventListener('pointerlockerror', () => {
             this.mouseCapturePending = false;
             this.mouseCaptureWanted = false;
+            this.stopMouseFocus(true);
             this.updateInputStatus();
         });
         this.updateInputStatus();

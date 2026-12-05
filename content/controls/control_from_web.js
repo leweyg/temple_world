@@ -127,7 +127,9 @@ var ControlFromWeb = /** @class */ (function () {
                 _this_1.clearDesktopInput();
         });
         document.addEventListener('pointerlockchange', function () {
-            _this_1.stopMouseFocus(true);
+            var preserveFocus = _this_1.isMouseCaptured && _this_1.mouseCaptureWanted;
+            if (!preserveFocus)
+                _this_1.stopMouseFocus(true);
             _this_1.stopWheel();
             _this_1.mouseCapturePending = false;
             if (_this_1.isMouseCaptured && !_this_1.mouseCaptureWanted) {
@@ -141,6 +143,13 @@ var ControlFromWeb = /** @class */ (function () {
                 var stream = _a[_i];
                 if (stream.rawId === _this_1.keysId || _this_1.touchIds.has(stream.rawId))
                     continue;
+                if (preserveFocus && stream.rawId === _this_1.mouseFocusId) {
+                    // Continue the same gesture using relative input, without
+                    // carrying an unlocked drag-stick offset into captured aim.
+                    stream.unitCurrent.set(0, 0, 0);
+                    stream.rawDelta.set(0, 0, 0);
+                    continue;
+                }
                 stream.isDown = false;
                 stream.isStart = false;
                 stream.isEnd = true;
@@ -153,6 +162,7 @@ var ControlFromWeb = /** @class */ (function () {
         document.addEventListener('pointerlockerror', function () {
             _this_1.mouseCapturePending = false;
             _this_1.mouseCaptureWanted = false;
+            _this_1.stopMouseFocus(true);
             _this_1.updateInputStatus();
         });
         this.updateInputStatus();
@@ -200,6 +210,7 @@ var ControlFromWeb = /** @class */ (function () {
                         error_1 = _a.sent();
                         this.mouseCapturePending = false;
                         this.mouseCaptureWanted = false;
+                        this.stopMouseFocus(true);
                         this.updateInputStatus();
                         return [3 /*break*/, 4];
                     case 4: return [2 /*return*/];
@@ -214,13 +225,11 @@ var ControlFromWeb = /** @class */ (function () {
             event.preventDefault();
             if (event.detail !== 2)
                 this.suppressCaptureDoubleClick = false;
+            var requestCapture = !this.isMouseCaptured && !this.mouseCapturePending;
             if (!this.isMouseCaptured) {
-                // The entry click only captures; it must not also grab/focus.
-                // Repeated clicks while the request is pending must not cancel it.
+                // The entry press is a real focus hold, even while mouse capture
+                // is pending. Repeated presses must not cancel the capture request.
                 this.suppressCaptureDoubleClick = true;
-                if (!this.mouseCapturePending)
-                    void this.toggleMouseCapture();
-                return;
             }
             if (!this.findStreamById(this.mouseFocusId)) {
                 var stream = this.controlGroup.beginStream();
@@ -234,6 +243,8 @@ var ControlFromWeb = /** @class */ (function () {
                 this.controlGroup.onControllerEvent(stream);
                 stream.isStart = false;
             }
+            if (requestCapture)
+                void this.toggleMouseCapture();
             return;
         }
         var isSecondary = event.button === 2 || (event.button === 0 && event.ctrlKey);
