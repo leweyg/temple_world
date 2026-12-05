@@ -73,7 +73,10 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.offeringTargetWorld = offeringTargetWorld;
         _this.options = options;
         _this.sceneRoot = new THREE.Group();
-        _this.plateMaterial = new THREE.MeshStandardMaterial({ color: 0xe0c99e, metalness: 0.55, roughness: 0.4 });
+        _this.plateMaterial = new THREE.MeshStandardMaterial({
+            color: 0xa52c25, metalness: 0, roughness: 0.75,
+            emissive: 0xa52c25, emissiveIntensity: 0.06
+        });
         _this.flameMaterial = new THREE.SpriteMaterial({
             color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending,
             depthTest: true, depthWrite: false
@@ -83,6 +86,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.isLit = true;
         _this.brightness = 1;
         _this.isHeld = false;
+        _this.isCentered = false;
+        _this.flameOpacityFlicker = 1;
         _this.onPlacementChanged = null;
         _this.onReleased = null;
         _this.flameHeight = 0.3;
@@ -100,7 +105,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.is_focusable = options.movable !== false;
         _this.isLit = (_b = options.lit) !== null && _b !== void 0 ? _b : true;
         _this.brightness = THREE.MathUtils.clamp((_c = options.brightness) !== null && _c !== void 0 ? _c : 1, 0, 1);
-        _this.flameMaterial.opacity = _this.brightness;
+        _this.updateFlameOpacity();
         _this.light.intensity *= _this.brightness;
         _this.light.visible = _this.isLit;
         _this.sceneRoot.name = (_d = options.name) !== null && _d !== void 0 ? _d : 'SpaceTrainingCandle';
@@ -128,7 +133,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             _this.geometries.push(wax.geometry);
             // Flame stays at the same holder-relative height as the small offering.
         }
-        if (options.red) {
+        if (options.red !== false) {
             // Preserve the white-hot core while changing the blue halo to red.
             _this.flameMaterial.onBeforeCompile = function (shader) {
                 shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = diffuseColor.bgr;');
@@ -137,7 +142,9 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             _this.light.color.setHex(0xff6030);
         }
         _this.light.distance *= (_f = options.scale) !== null && _f !== void 0 ? _f : 1;
-        _this.flame.name = options.red ? 'Red offering flame' : 'Blue offering flame';
+        _this.flame.name = options.red !== false ? 'Red offering flame' : 'Blue offering flame';
+        if (_this.is_focusable)
+            _this.light.color.setHex(0xffffff);
         var flameScale = (_g = options.flameScale) !== null && _g !== void 0 ? _g : 1;
         _this.flame.position.y = (_h = options.flameCenterHeight) !== null && _h !== void 0 ? _h : (_this.flameHeight + 0.22 * (flameScale - 1));
         _this.flame.scale.set(0.32 * flameScale, 0.44 * flameScale, 1);
@@ -209,7 +216,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         });
     };
     SpaceTrainingCandle.prototype.updateFromTime = function (time) {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _e, _f, _g, _h;
         if (this.disposed || this.world.isSpawnLoading || !this.world.avatar)
             return;
         if (!this.placed && this.options.position) {
@@ -240,26 +247,32 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         if (!this.isLit)
             return;
         var seconds = time.timeVirtualCurrent;
-        var flicker = 0.86 + 0.09 * Math.sin(seconds * 17) + 0.05 * Math.sin(seconds * 31);
-        this.light.intensity = 1.4 * flicker * Math.pow((_d = this.options.scale) !== null && _d !== void 0 ? _d : 1, 2) * this.brightness;
-        this.flameMaterial.opacity = (0.8 + 0.2 * flicker) * this.brightness;
-        var flameScale = (_e = this.options.flameScale) !== null && _e !== void 0 ? _e : 1;
+        var animationSeconds = seconds + ((_d = this.options.animationPhaseOffset) !== null && _d !== void 0 ? _d : 0);
+        var flicker = 0.86 + 0.09 * Math.sin(animationSeconds * 17) + 0.05 * Math.sin(animationSeconds * 31);
+        this.light.intensity = 1.4 * flicker * Math.pow((_e = this.options.scale) !== null && _e !== void 0 ? _e : 1, 2) * this.brightness;
+        this.flameOpacityFlicker = 0.8 + 0.2 * flicker;
+        this.updateFlameOpacity();
+        var flameScale = (_f = this.options.flameScale) !== null && _f !== void 0 ? _f : 1;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker) * flameScale, 0.44 * flicker * flameScale, 1);
         // A fixed center can sink large flames into the holder; otherwise anchor the base.
-        var restingHeight = (_f = this.options.flameCenterHeight) !== null && _f !== void 0 ? _f : (this.flameHeight + 0.22 * flicker * (flameScale - 1));
+        var restingHeight = (_g = this.options.flameCenterHeight) !== null && _g !== void 0 ? _g : (this.flameHeight + 0.22 * flicker * (flameScale - 1));
         // Use nominal flame height so flicker does not shake the elevation target.
         this.flame.position.y = restingHeight + 0.44 * flameScale
-            * ((_g = this.options.flameLiftFraction) !== null && _g !== void 0 ? _g : 0) * this.flameLiftAt(seconds);
+            * ((_h = this.options.flameLiftFraction) !== null && _h !== void 0 ? _h : 0) * this.flameLiftAt(seconds);
         this.light.position.y = this.flame.position.y + 0.05;
         if (this.atlas && this.texture) {
             var duration = this.atlas.durations.reduce(function (total, value) { return total + value; }, 0);
-            var phase = ((seconds % duration) + duration) % duration;
+            var phase = ((animationSeconds % duration) + duration) % duration;
             var frame = 0;
             while (frame < this.atlas.durations.length - 1 && phase >= this.atlas.durations[frame]) {
                 phase -= this.atlas.durations[frame++];
             }
             this.texture.offset.set((frame % this.atlas.columns) / this.atlas.columns, 1 - (Math.floor(frame / this.atlas.columns) + 1) / this.atlas.rows);
         }
+    };
+    SpaceTrainingCandle.prototype.updateFlameOpacity = function () {
+        var interactionOpacity = this.is_focusable ? (this.isHeld ? 0.9 : this.isCentered ? 0.7 : 0.5) : 1;
+        this.flameMaterial.opacity = interactionOpacity * this.flameOpacityFlicker * this.brightness;
     };
     SpaceTrainingCandle.prototype.setBrightness = function (brightness) {
         this.brightness = THREE.MathUtils.clamp(brightness, 0, 1);
@@ -283,7 +296,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         var _a, _b;
         var released = this.isHeld && !isHeld;
         this.isHeld = isHeld;
-        this.plateMaterial.color.setHex(isHeld ? 0xadccff : isCentered ? 0xb8efad : 0xe0c99e);
+        this.isCentered = isCentered;
+        this.updateFlameOpacity();
         (_a = this.onPlacementChanged) === null || _a === void 0 ? void 0 : _a.call(this, this);
         if (released)
             (_b = this.onReleased) === null || _b === void 0 ? void 0 : _b.call(this, this);

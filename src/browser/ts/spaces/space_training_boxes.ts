@@ -20,6 +20,7 @@ class SpaceTrainingBoxes {
                 shape.parent?.worldToLocal(center);
                 shape.position.copy(center);
                 this.positioned = true;
+                this.updateOfferingHighlight(null);
                 ResourceTree.RequestUpdate();
             });
     }
@@ -67,9 +68,10 @@ class SpaceTrainingBoxes {
             }
         }
         materials.forEach(material => {
+            if (material.color) material.color.setHex(nearby ? 0xa52c25 : 0x805653);
             if (material.emissive) {
-                material.emissive.setHex(nearby ? 0xffaa33 : 0x000000);
-                material.emissiveIntensity = nearby ? 0.65 : 1;
+                material.emissive.setHex(0x000000);
+                material.emissiveIntensity = 0;
             }
         });
         return nearby;

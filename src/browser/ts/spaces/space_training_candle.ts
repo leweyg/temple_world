@@ -16,6 +16,7 @@ interface CandleOptions {
     position?: THREE.Vector3;
     scale?: number;
     flameScale?: number;
+    animationPhaseOffset?: number;
     flameCenterHeight?: number;
     flameLiftFraction?: number;
     lit?: boolean;
@@ -34,7 +35,10 @@ class TrainingCandleType extends ResourceType {
 
 class SpaceTrainingCandle extends TempleFieldBase {
     sceneRoot = new THREE.Group();
-    plateMaterial = new THREE.MeshStandardMaterial({color: 0xe0c99e, metalness: 0.55, roughness: 0.4});
+    plateMaterial = new THREE.MeshStandardMaterial({
+        color: 0xa52c25, metalness: 0, roughness: 0.75,
+        emissive: 0xa52c25, emissiveIntensity: 0.06
+    });
     flameMaterial = new THREE.SpriteMaterial({
         color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending,
         depthTest: true, depthWrite: false
@@ -44,6 +48,8 @@ class SpaceTrainingCandle extends TempleFieldBase {
     isLit = true;
     brightness = 1;
     isHeld = false;
+    private isCentered = false;
+    private flameOpacityFlicker = 1;
     onPlacementChanged: ((candle: SpaceTrainingCandle) => void) | null = null;
     onReleased: ((candle: SpaceTrainingCandle) => void) | null = null;
     private flameHeight = 0.3;
@@ -82,7 +88,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.is_focusable = options.movable !== false;
         this.isLit = options.lit ?? true;
         this.brightness = THREE.MathUtils.clamp(options.brightness ?? 1, 0, 1);
-        this.flameMaterial.opacity = this.brightness;
+        this.updateFlameOpacity();
         this.light.intensity *= this.brightness;
         this.light.visible = this.isLit;
         this.sceneRoot.name = options.name ?? 'SpaceTrainingCandle';
@@ -113,7 +119,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
             this.geometries.push(wax.geometry);
             // Flame stays at the same holder-relative height as the small offering.
         }
-        if (options.red) {
+        if (options.red !== false) {
             // Preserve the white-hot core while changing the blue halo to red.
             this.flameMaterial.onBeforeCompile = shader => {
                 shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
@@ -123,7 +129,8 @@ class SpaceTrainingCandle extends TempleFieldBase {
             this.light.color.setHex(0xff6030);
         }
         this.light.distance *= options.scale ?? 1;
-        this.flame.name = options.red ? 'Red offering flame' : 'Blue offering flame';
+        this.flame.name = options.red !== false ? 'Red offering flame' : 'Blue offering flame';
+        if (this.is_focusable) this.light.color.setHex(0xffffff);
         const flameScale = options.flameScale ?? 1;
         this.flame.position.y = options.flameCenterHeight ?? (this.flameHeight + 0.22 * (flameScale - 1));
         this.flame.scale.set(0.32 * flameScale, 0.44 * flameScale, 1);
@@ -195,9 +202,11 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.onPlacementChanged?.(this);
         if (!this.isLit) return;
         const seconds = time.timeVirtualCurrent;
-        const flicker = 0.86 + 0.09 * Math.sin(seconds * 17) + 0.05 * Math.sin(seconds * 31);
+        const animationSeconds = seconds + (this.options.animationPhaseOffset ?? 0);
+        const flicker = 0.86 + 0.09 * Math.sin(animationSeconds * 17) + 0.05 * Math.sin(animationSeconds * 31);
         this.light.intensity = 1.4 * flicker * Math.pow(this.options.scale ?? 1, 2) * this.brightness;
-        this.flameMaterial.opacity = (0.8 + 0.2 * flicker) * this.brightness;
+        this.flameOpacityFlicker = 0.8 + 0.2 * flicker;
+        this.updateFlameOpacity();
         const flameScale = this.options.flameScale ?? 1;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker) * flameScale, 0.44 * flicker * flameScale, 1);
         // A fixed center can sink large flames into the holder; otherwise anchor the base.
@@ -208,7 +217,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.light.position.y = this.flame.position.y + 0.05;
         if (this.atlas && this.texture) {
             const duration = this.atlas.durations.reduce((total, value) => total + value, 0);
-            let phase = ((seconds % duration) + duration) % duration;
+            let phase = ((animationSeconds % duration) + duration) % duration;
             let frame = 0;
             while (frame < this.atlas.durations.length - 1 && phase >= this.atlas.durations[frame]) {
                 phase -= this.atlas.durations[frame++];
@@ -216,6 +225,11 @@ class SpaceTrainingCandle extends TempleFieldBase {
             this.texture.offset.set((frame % this.atlas.columns) / this.atlas.columns,
                 1 - (Math.floor(frame / this.atlas.columns) + 1) / this.atlas.rows);
         }
+    }
+
+    private updateFlameOpacity() {
+        const interactionOpacity = this.is_focusable ? (this.isHeld ? 0.9 : this.isCentered ? 0.7 : 0.5) : 1;
+        this.flameMaterial.opacity = interactionOpacity * this.flameOpacityFlicker * this.brightness;
     }
 
     setBrightness(brightness: number) {
@@ -239,7 +253,8 @@ class SpaceTrainingCandle extends TempleFieldBase {
     override doFocusedChanged(isHeld: boolean, isCentered: boolean) {
         const released = this.isHeld && !isHeld;
         this.isHeld = isHeld;
-        this.plateMaterial.color.setHex(isHeld ? 0xadccff : isCentered ? 0xb8efad : 0xe0c99e);
+        this.isCentered = isCentered;
+        this.updateFlameOpacity();
         this.onPlacementChanged?.(this);
         if (released) this.onReleased?.(this);
     }

@@ -40,7 +40,7 @@ var TempleSpace = /** @class */ (function () {
             _this_1.trainingBoxes = new SpaceTrainingBoxes(k, _this_1.resources);
         }, true);
         this.registerLevelByCallback("SpaceTrainingCandle", function (k, resource) {
-            var candle = new SpaceTrainingCandle(k, resource, world, function () { var _a, _b; return (_b = (_a = _this_1.trainingBoxes) === null || _a === void 0 ? void 0 : _a.offeringTargetWorld()) !== null && _b !== void 0 ? _b : null; });
+            var candle = new SpaceTrainingCandle(k, resource, world, function () { var _a, _b; return (_b = (_a = _this_1.trainingBoxes) === null || _a === void 0 ? void 0 : _a.offeringTargetWorld()) !== null && _b !== void 0 ? _b : null; }, { animationPhaseOffset: 0.5 });
             candle.onReleased = function (offering) { return _this_1.onOfferingReleased(offering); };
             candle.onPlacementChanged = function (offering) { return _this_1.updateOfferingProximity(offering.sceneRoot); };
             k.addEventListener('removed', function () { return _this_1.updateOfferingProximity(null); });

@@ -17,6 +17,7 @@ var SpaceTrainingBoxes = /** @class */ (function () {
             (_b = shape.parent) === null || _b === void 0 ? void 0 : _b.worldToLocal(center);
             shape.position.copy(center);
             _this.positioned = true;
+            _this.updateOfferingHighlight(null);
             ResourceTree.RequestUpdate();
         });
     }
@@ -67,9 +68,11 @@ var SpaceTrainingBoxes = /** @class */ (function () {
             }
         }
         materials.forEach(function (material) {
+            if (material.color)
+                material.color.setHex(nearby ? 0xa52c25 : 0x805653);
             if (material.emissive) {
-                material.emissive.setHex(nearby ? 0xffaa33 : 0x000000);
-                material.emissiveIntensity = nearby ? 0.65 : 1;
+                material.emissive.setHex(0x000000);
+                material.emissiveIntensity = 0;
             }
         });
         return nearby;
