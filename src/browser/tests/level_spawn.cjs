@@ -181,7 +181,10 @@ console.log('PASS: horizontal head framing during simultaneous turns and collisi
     world.spawnLoadGeneration = 0;
     world.avatar = {pose};
     let redraws = 0;
-    world.time = {requestUpdate() {redraws++;}};
+    world.time = {requestUpdate() {redraws++;}, requestRealtimeForDuration(duration) {
+        assert.equal(duration, 2, 'recenter requests two seconds of animation');
+        redraws++;
+    }};
     const pending = new Map();
     world.resourceRoot = {subResource(resourcePath, type) {
         assert.equal(type, context.ResourceTree.TypeJson);
@@ -205,5 +208,17 @@ console.log('PASS: horizontal head framing during simultaneous turns and collisi
     assert.equal(world.isSpawnLoading, false, 'load failure does not freeze avatar updates');
     assert.equal(pose.bodyPos.x, 20);
     assert.equal(redraws, 2);
+    let released = false;
+    world.avatar.focus = {ensureFocus(held, centered) {
+        assert.equal(held, null); assert.equal(centered, null); released = true;
+    }};
+    pose.bodyPos.set(100, 10, 100);
+    world.recenterPlayer();
+    assert.equal(pose.bodyPos.x, 20, 'recenter uses the most recent successfully loaded spawn');
+    assert.equal(pose.bodyPos.y, 2);
+    assert.equal(pose.bodyPos.z, -3);
+    assert(released, 'recenter releases held objects before teleporting');
+    assert.equal(redraws, 3);
+    assert.equal(pending.size, 3, 'recenter does not reload level resources');
     console.log('PASS: saved avatar/camera pose, persistent orientation, movement, validation, resource load ordering and failure recovery');
 })().catch(error => { console.error(error); process.exitCode = 1; });

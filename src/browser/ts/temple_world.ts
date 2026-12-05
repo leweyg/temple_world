@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { TempleTime } from './temple_time.js';
 import { TempleAvatar } from './avatar/temple_avatar.js'
+import type { AvatarSpawnPose } from './avatar/temple_avatar_pose.js';
 import { TempleSpace } from './spaces/temple_space.js'
 import { ControllerGroup } from './controls/temple_controls.js'
 import { ResourceTree } from './code/resource_tree.js';
@@ -26,6 +27,7 @@ class TempleWorld {
     worldScene : THREE.Object3D;
     isSpawnLoading = false;
     private spawnLoadGeneration = 0;
+    private currentSpawn: AvatarSpawnPose | null = null;
 
     constructor(
         parentScene:THREE.Object3D, 
@@ -69,12 +71,20 @@ class TempleWorld {
             // A future level switch must not be overwritten by an older load.
             if (generation !== this.spawnLoadGeneration) return;
             this.avatar.pose.applySpawn(loaded.data.spawn);
+            this.currentSpawn = JSON.parse(JSON.stringify(loaded.data.spawn));
         } finally {
             if (generation === this.spawnLoadGeneration) {
                 this.isSpawnLoading = false;
                 this.time.requestUpdate();
             }
         }
+    }
+
+    recenterPlayer() {
+        if (!this.currentSpawn || this.isSpawnLoading) return;
+        this.avatar.focus.ensureFocus(null, null);
+        this.avatar.pose.applySpawn(this.currentSpawn);
+        this.time.requestRealtimeForDuration(2);
     }
 
     onPreRender() {

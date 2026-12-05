@@ -65,6 +65,19 @@ function setup() {
     };
 }
 (async () => {
+    const learned = setup();
+    learned.menu(); learned.lock(); learned.unlock(); // Escape is not a learned right-click exit.
+    assert.equal(learned.input.rightClickExitCount, 0);
+    for (let count = 1; count <= 2; count++) {
+        learned.press(); learned.lock(); learned.press(); learned.menu(); learned.unlock(); learned.menu();
+        assert.equal(learned.input.rightClickExitCount, count);
+        assert.equal(learned.label.textContent, count === 2 ? '' : '(right-click to enter)');
+    }
+    learned.press(); learned.lock();
+    assert.equal(learned.label.textContent, '', 'both capture hints disappear after two exits');
+    learned.input.touchIds.add(1); learned.input.updateInputStatus();
+    assert.equal(learned.label.textContent, '(one touch)', 'other status messages remain available');
+    console.log('PASS: capture hints retire after two right-click exits, excluding Escape and duplicate menus');
     const hoverTime = setup();
     hoverTime.document.fire('mousemove', {clientX: 25, clientY: 30, movementX: 1, movementY: 0});
     assert.equal(hoverTime.inputFrames, 1, 'unlocked hover requests one frame');

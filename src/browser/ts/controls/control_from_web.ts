@@ -20,6 +20,8 @@ class ControlFromWeb {
     mouseCaptureWanted = false;
     suppressCaptureContextMenu = false;
     suppressCaptureDoubleClick = false;
+    rightClickExitCount = 0;
+    private rightClickExitPending = false;
 
     get isMouseCaptured():boolean {
         return document.pointerLockElement === this.domElement;
@@ -30,7 +32,8 @@ class ControlFromWeb {
         if (status) {
             status.textContent = this.touchIds.size > 0
                 ? (this.isTwoTouch ? '(two touch)' : '(one touch)')
-                : (this.isMouseCaptured ? '(right-click to exit)' : '(right-click to enter)');
+                : (this.rightClickExitCount >= 2 ? ''
+                    : (this.isMouseCaptured ? '(right-click to exit)' : '(right-click to enter)'));
         }
     }
 
@@ -111,6 +114,7 @@ class ControlFromWeb {
             }
             return;
         }
+        if (this.isMouseCaptured) this.rightClickExitPending = true;
         void this.toggleMouseCapture();
     }
 
@@ -290,6 +294,10 @@ class ControlFromWeb {
             if (document.hidden) this.clearDesktopInput();
         });
         document.addEventListener('pointerlockchange', () => {
+            if (!this.isMouseCaptured && this.rightClickExitPending) {
+                this.rightClickExitCount++;
+                this.rightClickExitPending = false;
+            }
             const preserveFocus = this.isMouseCaptured && this.mouseCaptureWanted;
             if (!preserveFocus) this.stopMouseFocus(true);
             this.stopWheel();
@@ -319,6 +327,7 @@ class ControlFromWeb {
             this.updateInputStatus();
         });
         document.addEventListener('pointerlockerror', () => {
+            this.rightClickExitPending = false;
             this.mouseCapturePending = false;
             this.mouseCaptureWanted = false;
             this.stopMouseFocus(true);

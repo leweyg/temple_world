@@ -15,6 +15,17 @@
 			overscroll-behavior: none;
 		}
 		#main_canvas_holder { position: fixed; inset: 0; }
+		#info {
+			background: transparent;
+			backdrop-filter: blur(12px);
+			-webkit-backdrop-filter: blur(12px);
+			padding: 4px 8px;
+			position: fixed;
+			top: 0;
+			left: 0;
+			z-index: 15;
+			pointer-events: auto;
+		}
 		.game_canvas {
 				display: block;
 				height:100%;
@@ -44,10 +55,11 @@
 	</style>
 	<body style="background-color: rgb(165, 165, 165);">
 		<div id="info">
-			<span style="color:green">Temple World <span id="controls-input-status">(right-click to enter)</span> <a href="about.html" style="color:green"><u>(read)</u></a></span>
-			<u onclick="toggleDevMenu()" style="color:green">(~self)</u>
+			<span style="color:white"><a href="about.html" style="color:white">Temple World ↗</a> <button type="button" onclick="recenterPlayer()" style="color:white; background:none; border:0; padding:0; font:inherit; cursor:pointer; text-decoration:underline;">[recenter]</button></span>
+			<u onclick="toggleDevMenu()" style="color:white">[~self]</u>
+			<span id="controls-input-status" style="color:white">(right-click to enter)</span>
 			<span id="main-local-host-menu" style="display: none;">
-				<u onclick="mainDoRecompile()" style="color:green" id="main_recompile_link">(recompile)</u>
+				<u onclick="mainDoRecompile()" style="color:white" id="main_recompile_link">(recompile)</u>
 			</span>
 		</div>
 		<div id="main_canvas_holder">
@@ -90,7 +102,8 @@
 				return false;
 			}
 			function CheckLocalHost() {
-				if (IsLocalHost()) {
+				const showRecompileButton = false; // Keep the local development control available.
+				if (showRecompileButton && IsLocalHost()) {
 					var el = document.getElementById("main-local-host-menu");
 					el.style.display = 'inline';
 				}
@@ -211,6 +224,10 @@
 					alert("Loading...");
 				}
 			};
+
+            window.recenterPlayer = () => {
+                templeWorldInst?.recenterPlayer();
+            };
 
             window.toggleFocusedFlame = () => {
                 const avatar = templeWorldInst?.avatar;

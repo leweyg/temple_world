@@ -45,6 +45,7 @@ var TempleWorld = /** @class */ (function () {
         var _this = this;
         this.isSpawnLoading = false;
         this.spawnLoadGeneration = 0;
+        this.currentSpawn = null;
         this.parentScene = parentScene;
         this.requestRedrawCallback = requestRedrawCallback;
         this.devElement = devElement;
@@ -84,6 +85,7 @@ var TempleWorld = /** @class */ (function () {
                         if (generation !== this.spawnLoadGeneration)
                             return [2 /*return*/];
                         this.avatar.pose.applySpawn(loaded.data.spawn);
+                        this.currentSpawn = JSON.parse(JSON.stringify(loaded.data.spawn));
                         return [3 /*break*/, 4];
                     case 3:
                         if (generation === this.spawnLoadGeneration) {
@@ -95,6 +97,13 @@ var TempleWorld = /** @class */ (function () {
                 }
             });
         });
+    };
+    TempleWorld.prototype.recenterPlayer = function () {
+        if (!this.currentSpawn || this.isSpawnLoading)
+            return;
+        this.avatar.focus.ensureFocus(null, null);
+        this.avatar.pose.applySpawn(this.currentSpawn);
+        this.time.requestRealtimeForDuration(2);
     };
     TempleWorld.prototype.onPreRender = function () {
         this.stats.count_renders++;

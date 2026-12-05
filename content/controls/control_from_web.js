@@ -67,6 +67,8 @@ var ControlFromWeb = /** @class */ (function () {
         this.mouseCaptureWanted = false;
         this.suppressCaptureContextMenu = false;
         this.suppressCaptureDoubleClick = false;
+        this.rightClickExitCount = 0;
+        this.rightClickExitPending = false;
         this.keysId = -222; //"keys";
         this.keysDirByKey = {
             'a': new THREE.Vector3(-1, 0, 0),
@@ -129,6 +131,10 @@ var ControlFromWeb = /** @class */ (function () {
                 _this_1.clearDesktopInput();
         });
         document.addEventListener('pointerlockchange', function () {
+            if (!_this_1.isMouseCaptured && _this_1.rightClickExitPending) {
+                _this_1.rightClickExitCount++;
+                _this_1.rightClickExitPending = false;
+            }
             var preserveFocus = _this_1.isMouseCaptured && _this_1.mouseCaptureWanted;
             if (!preserveFocus)
                 _this_1.stopMouseFocus(true);
@@ -162,6 +168,7 @@ var ControlFromWeb = /** @class */ (function () {
             _this_1.updateInputStatus();
         });
         document.addEventListener('pointerlockerror', function () {
+            _this_1.rightClickExitPending = false;
             _this_1.mouseCapturePending = false;
             _this_1.mouseCaptureWanted = false;
             _this_1.stopMouseFocus(true);
@@ -182,7 +189,8 @@ var ControlFromWeb = /** @class */ (function () {
         if (status) {
             status.textContent = this.touchIds.size > 0
                 ? (this.isTwoTouch ? '(two touch)' : '(one touch)')
-                : (this.isMouseCaptured ? '(right-click to exit)' : '(right-click to enter)');
+                : (this.rightClickExitCount >= 2 ? ''
+                    : (this.isMouseCaptured ? '(right-click to exit)' : '(right-click to enter)'));
         }
     };
     ControlFromWeb.prototype.toggleMouseCapture = function () {
@@ -279,6 +287,8 @@ var ControlFromWeb = /** @class */ (function () {
             }
             return;
         }
+        if (this.isMouseCaptured)
+            this.rightClickExitPending = true;
         void this.toggleMouseCapture();
     };
     ControlFromWeb.prototype.stopMouseFocus = function (cancelled) {
