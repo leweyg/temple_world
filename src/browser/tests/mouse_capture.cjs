@@ -174,6 +174,34 @@ function setup() {
     const carry = setup(); const object = new THREE.Object3D(); carry.connectAvatar(object);
     carry.document.fire('keydown', {key: ' ', code: 'Space'}); carry.stepLift(1.5); near(object.position.y, 0.1);
     carry.document.fire('keyup', {key: ' ', code: 'Space'}); carry.stepLift(3); near(object.position.y, 0);
+    for (const props of [{button: 2}, {button: 0, ctrlKey: true}]) {
+        const drop = setup(); drop.connectAvatar(); drop.menu(); drop.lock();
+        let heldObject = true, drops = 0;
+        drop.input.tryDropHeldObject = () => {
+            if (!heldObject) return false;
+            heldObject = false; drops++; return true;
+        };
+        drop.press({button: 0, clientX: 10, clientY: 20});
+        assert(drop.input.findStreamById(drop.input.mouseFocusId));
+        const touchFocus = drop.input.controlGroup.beginStream();
+        touchFocus.mode = 'Aim'; touchFocus.isDown = true;
+        drop.press(props); assert.equal(drops, 1); assert.equal(drop.exits, 0);
+        assert.equal(drop.input.findStreamById(drop.input.mouseFocusId), null);
+        assert.equal(touchFocus.mode, 'None');
+        drop.menu(); drop.menu(); assert.equal(drop.exits, 0);
+        drop.document.fire('mouseup', {button: 0}); assert.equal(heldObject, false);
+        drop.press(props); assert.equal(drop.exits, 1);
+        drop.unlock(); drop.menu(); assert.equal(drop.requests, 1);
+        drop.press(props); drop.menu(); assert.equal(drop.requests, 2);
+    }
+    // A contextmenu-only trackpad gesture uses the same drop-first priority.
+    const fallback = setup(); let fallbackHeld = true;
+    fallback.input.tryDropHeldObject = () => {
+        const wasHeld = fallbackHeld; fallbackHeld = false; return wasHeld;
+    };
+    fallback.menu(); assert.equal(fallback.requests, 0);
+    fallback.menu(); assert.equal(fallback.requests, 1);
+    console.log('PASS: right-click drop/release/recapture, Ctrl-click, delayed menus and overlapping focus cancellation');
     console.log('PASS: fly lift easing, standalone Space, touch/cancel, overlap, reversal, altitude preservation and carried objects');
     console.log('PASS: held mouse focus/rotate, captured aiming, Space walk/fly transitions and blur cleanup');
     console.log('PASS: wheel directions, units, limits, idle/focus/capture cleanup and gesture scope');

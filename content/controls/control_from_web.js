@@ -46,8 +46,10 @@ var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
 import * as THREE from 'three';
 import { ControllerStream, ControllerMode } from '../controls/temple_controls.js';
 var ControlFromWeb = /** @class */ (function () {
-    function ControlFromWeb(domElement, controlGroup) {
+    function ControlFromWeb(domElement, controlGroup, tryDropHeldObject) {
+        if (tryDropHeldObject === void 0) { tryDropHeldObject = function () { return false; }; }
         var _this_1 = this;
+        this.tryDropHeldObject = tryDropHeldObject;
         this.unitRadiusPixels = 100.0;
         this.touchIds = new Set();
         this.isTwoTouch = false;
@@ -103,7 +105,7 @@ var ControlFromWeb = /** @class */ (function () {
                 return;
             // Touch long-press is not a request for mouse capture.
             if (_this_1.touchIds.size === 0 && ev.pointerType !== 'touch') {
-                void _this_1.toggleMouseCapture();
+                _this_1.onSecondaryAction(false);
             }
         });
         this.domElement.addEventListener('dblclick', function (ev) {
@@ -219,12 +221,34 @@ var ControlFromWeb = /** @class */ (function () {
             return;
         }
         var isSecondary = event.button === 2 || (event.button === 0 && event.ctrlKey);
-        if (!isSecondary || (!this.isMouseCaptured && !this.mouseCapturePending))
+        if (!isSecondary || (event.target !== this.domElement
+            && !this.isMouseCaptured && !this.mouseCapturePending))
             return;
         event.preventDefault();
         // Locked input need not produce a contextmenu event. Handle the button
         // directly, including a right press while another mouse button is held.
-        this.suppressCaptureContextMenu = true;
+        this.onSecondaryAction();
+    };
+    ControlFromWeb.prototype.onSecondaryAction = function (fromMouseDown) {
+        if (fromMouseDown === void 0) { fromMouseDown = true; }
+        // One action per physical right-click, even if contextmenu arrives later.
+        this.suppressCaptureContextMenu = fromMouseDown;
+        // Input-level escape ladder: drop first, release capture on the next
+        // right-click, then resume toggling capture. Never leave "sticky" holding:
+        // cancel the left-click gesture so its eventual release cannot re-grab.
+        this.stopMouseFocus(true);
+        if (this.tryDropHeldObject()) {
+            for (var _i = 0, _a = this.controlGroup.getActives(); _i < _a.length; _i++) {
+                var stream = _a[_i];
+                if (stream.mode === ControllerMode.Aim || stream.mode === ControllerMode.RotatingObject
+                    || stream.mode === ControllerMode.PushingObject) {
+                    // Also neutralize an overlapping touch focus/object gesture.
+                    stream.mode = ControllerMode.None;
+                    stream.unitCurrent.set(0, 0, 0);
+                }
+            }
+            return;
+        }
         void this.toggleMouseCapture();
     };
     ControlFromWeb.prototype.stopMouseFocus = function (cancelled) {

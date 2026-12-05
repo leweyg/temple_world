@@ -217,7 +217,13 @@
 				var devMenuOverlay = document.getElementById("devmenu-overlay")
 				var devMenuContent = document.getElementById("devmenu-content")
 				templeWorldInst = new TempleWorld(scene, camera, request_redraw, devElement, devMenuOverlay, devMenuContent);
-				var webControl = new ControlFromWeb(renderer.domElement, templeWorldInst.controlGroup );
+				var webControl = new ControlFromWeb(renderer.domElement, templeWorldInst.controlGroup, () => {
+                    const focus = templeWorldInst.avatar.focus;
+                    if (!focus.held) return false;
+                    focus.ensureHeld(null);
+                    templeWorldInst.time.requestUpdate();
+                    return true;
+                });
 
 			}
 
