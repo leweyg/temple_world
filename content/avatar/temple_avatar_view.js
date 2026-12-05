@@ -17,7 +17,9 @@ var TempleAvatarView = /** @class */ (function () {
         return this.centerField;
     };
     TempleAvatarView.prototype.postCameraMoved = function () {
+        var _a, _b;
         var world = this.avatar.world;
+        (_b = (_a = world.space) === null || _a === void 0 ? void 0 : _a.terrainMap) === null || _b === void 0 ? void 0 : _b.updateHologram(this.cameraThree, this.avatar.scene.getWorldPosition(new THREE.Vector3()));
         var origin = this.cameraThree.position;
         this.forwardWorld.copy(this.forwardLocal);
         this.cameraThree.localToWorld(this.forwardWorld);

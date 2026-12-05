@@ -8,6 +8,68 @@ class TempleSpaceMapBuilder {
     texture : THREE.Texture;
     mesh : THREE.Mesh;
     mainMaterial : THREE.Material;
+    private hologram: THREE.Group | null = null;
+    private hologramHeading: THREE.Group | null = null;
+    private hologramMesh: THREE.Mesh | null = null;
+    private hologramMaterial: THREE.ShaderMaterial | null = null;
+    hologramDistance = 4;
+    hologramScale = 0.006;
+
+    updateHologram(camera: THREE.Camera, playerWorld: THREE.Vector3) {
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+        const pitch = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)));
+        const t = THREE.MathUtils.clamp((pitch - 32) / (45 - 32), 0, 1);
+        if (t <= 0) {
+            if (this.hologram) this.hologram.visible = false;
+            return; // No minimap allocation or draw calls until it starts fading in.
+        }
+        if (!this.hologram) {
+            this.hologram = new THREE.Group();
+            this.hologram.name = 'Sky terrain minimap';
+            this.hologram.userData.cameraCollision = false;
+            const tilt = new THREE.Group();
+            // Preserve world gravity rather than tilting terrain toward the eye.
+            this.hologram.add(tilt);
+            this.hologramHeading = new THREE.Group();
+            this.hologramHeading.scale.setScalar(this.hologramScale);
+            tilt.add(this.hologramHeading);
+            this.hologramMaterial = (this.mainMaterial as THREE.ShaderMaterial).clone();
+            this.hologramMaterial.uniforms.displacementTexture.value = this.texture;
+            this.hologramMaterial.uniforms.uHologram.value = 1;
+            this.hologramMaterial.transparent = true;
+            this.hologramMaterial.depthWrite = false;
+            this.hologramMaterial.depthTest = false;
+            this.hologramMaterial.blending = THREE.AdditiveBlending;
+            this.hologramMesh = new THREE.Mesh(this.mesh.geometry, this.hologramMaterial);
+            this.hologramMesh.name = 'Sky terrain contours';
+            this.hologramMesh.raycast = () => {};
+            this.hologramMesh.userData.cameraCollision = false;
+            this.hologramMesh.frustumCulled = false; // Height displacement happens in the shader.
+            this.hologramMesh.renderOrder = 5;
+            this.hologramHeading.add(this.hologramMesh);
+            this.parentScene.addEventListener('removed', () => {
+                this.hologram?.removeFromParent();
+                this.hologramMaterial?.dispose();
+                this.hologram = null;
+            });
+        }
+        if (this.hologram.parent !== camera) camera.add(this.hologram);
+        this.hologram.visible = true;
+        this.hologram.position.set(0, 0, -this.hologramDistance);
+        this.hologramMaterial!.uniforms.uHologramOpacity.value = t * t * (3 - 2 * t) * 0.8;
+        // Heading-up map, centered on the player rather than on the terrain bounds.
+        this.mesh.updateWorldMatrix(true, false);
+        const localPlayer = this.mesh.worldToLocal(playerWorld.clone());
+        this.hologramMesh!.position.copy(localPlayer).multiplyScalar(-1);
+        const heading = Math.atan2(-forward.x, -forward.z);
+        // Cancel camera pitch/roll while retaining its yaw. The map stays
+        // ahead of the eye, but terrain up remains world up.
+        this.hologram.quaternion.copy(camera.getWorldQuaternion(new THREE.Quaternion())).invert()
+            .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading));
+        const terrainRotation = new THREE.Quaternion();
+        this.mesh.getWorldQuaternion(terrainRotation);
+        this.hologramHeading!.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading).multiply(terrainRotation);
+    }
     /*
 
     flatScale = 160.0;
@@ -98,6 +160,7 @@ class TempleSpaceMapBuilder {
         const vertexShader = vertexConsts + `
     uniform sampler2D displacementTexture;
     uniform float uTime;
+    uniform float uHologram;
     varying vec2 vUv;
     varying vec3 vWorldPos;
 
@@ -113,12 +176,15 @@ class TempleSpaceMapBuilder {
         vec3 displacedPosition = position + displaceDir * displacementFactor;
         
         vec4 worldPos = modelMatrix * vec4(displacedPosition, 1.0);
-        vWorldPos = worldPos.xyz;
+        vWorldPos = uHologram > 0.5
+            ? displacedPosition + vec3(0.0, 0.0, ${this.startOffsetZ}) : worldPos.xyz;
         gl_Position = projectionMatrix * viewMatrix * worldPos;
     }
 `;
         const fragmentShader = `
     uniform sampler2D displacementTexture;
+    uniform float uHologram;
+    uniform float uHologramOpacity;
     varying vec2 vUv;
     varying vec3 vWorldPos;
 
@@ -158,7 +224,8 @@ class TempleSpaceMapBuilder {
 
     float gridShadeFromWorldPos(gridSample gsample) {
         vec3 worldPos = gsample.worldPos;
-        vec3 gridScale = gridTileRepeat;
+        // Coarser contour spacing keeps the miniature legible at its small size.
+        vec3 gridScale = gridTileRepeat * (uHologram > 0.5 ? 0.12 : 1.0);
         vec3 unitMin = fract( gsample.worldMin * gridScale );
         vec3 unitMax = fract( gsample.worldMax * gridScale );
         //vec3 unitDist = clamp( 1.0 - abs( ( unitPos - 0.5 ) / 0.05 ), 0.0, 1.0 );
@@ -181,7 +248,11 @@ class TempleSpaceMapBuilder {
         const vec4 upperColor = gridColorLine;
         gridSample gsample = gridSampleForPixel();
         float gridShade = gridShadeFromWorldPos(gsample);
-        //if (gridShade < 0.25) discard; // optional wireframe view
+        if (uHologram > 0.5) {
+            if (gridShade < 0.1) discard;
+            gl_FragColor = vec4(0.45, 0.9, 1.0, gridShade * uHologramOpacity);
+            return;
+        }
         float lightShade = lightingForGridSample(gsample);
         vec4 baseColor = mix( lowerColor, upperColor, gridShade ) * lightShade;
         //vec4 baseColor = vec4( abs(gsample.worldNormal), 1.0 );
@@ -191,7 +262,9 @@ class TempleSpaceMapBuilder {
         const material = new THREE.ShaderMaterial({
             uniforms: {
                 displacementTexture: { value: this.texture },
-                uTime: { value: 0.0 }
+                uTime: { value: 0.0 },
+                uHologram: { value: 0.0 },
+                uHologramOpacity: { value: 0.0 }
             },
             vertexShader: vertexShader,
             fragmentShader: fragmentShader,

@@ -10,6 +10,7 @@ import { SpaceEastAltar0 } from './east/altars/space_east_altar_0.js';
 var TempleSpace = /** @class */ (function () {
     function TempleSpace(world) {
         var _this_1 = this;
+        this.terrainMap = null;
         this.trainingBoxes = null;
         this.pyramidCandle = null;
         this.offeringCompleted = false;
@@ -24,7 +25,12 @@ var TempleSpace = /** @class */ (function () {
             new TempleSpaceDirectionsBuilder(k);
         });
         this.registerLevelByCallback("Map", function (k) {
-            new TempleSpaceMapBuilder(k);
+            var map = new TempleSpaceMapBuilder(k);
+            _this_1.terrainMap = map;
+            k.addEventListener('removed', function () {
+                if (_this_1.terrainMap === map)
+                    _this_1.terrainMap = null;
+            });
         });
         this.registerLevelByCallback("KalaChakra", function (k, resource) {
             var pyramid = new TempleSpaceKalaChakra(k);

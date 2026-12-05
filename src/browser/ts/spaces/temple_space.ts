@@ -17,6 +17,7 @@ class TempleSpace {
     levels:ResourceTree;
     resources:ResourceTree;
     lights : TempleLights;
+    terrainMap: TempleSpaceMapBuilder | null = null;
     trainingBoxes: SpaceTrainingBoxes | null = null;
     pyramidCandle: SpaceTrainingCandle | null = null;
     offeringCompleted = false;
@@ -34,7 +35,11 @@ class TempleSpace {
             new TempleSpaceDirectionsBuilder(k);
         });
         this.registerLevelByCallback("Map", k => {
-            new TempleSpaceMapBuilder(k);
+            const map = new TempleSpaceMapBuilder(k);
+            this.terrainMap = map;
+            k.addEventListener('removed', () => {
+                if (this.terrainMap === map) this.terrainMap = null;
+            });
         });
         this.registerLevelByCallback("KalaChakra", (k, resource) => {
             const pyramid = new TempleSpaceKalaChakra(k);

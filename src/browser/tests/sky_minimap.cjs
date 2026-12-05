@@ -1,0 +1,60 @@
+// Run after sh recompile.sh: node src/browser/tests/sky_minimap.cjs
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const THREE = require('three');
+const context = vm.createContext({THREE: {...THREE,
+    TextureLoader: class {load() {return new THREE.Texture();}}
+}});
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../../../content/spaces/space_map.js'), 'utf8')
+    .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, ''), context);
+const parent = new THREE.Group();
+context.parent = parent;
+const map = vm.runInContext('new TempleSpaceMapBuilder(parent)', context);
+const camera = new THREE.PerspectiveCamera(40, 1.6, 0.05, 1000);
+const player = new THREE.Vector3(3, 0, 6);
+const look = (pitch, yaw = 0) => {
+    camera.rotation.set(THREE.MathUtils.degToRad(pitch), yaw, 0, 'YXZ');
+    map.updateHologram(camera, player);
+    camera.updateMatrixWorld(true);
+};
+look(0);
+assert.equal(map.hologram, null, 'no hologram allocated while looking level');
+look(31.9);
+assert.equal(map.hologram, null);
+look(38.5);
+assert(map.hologram.visible);
+assert(Math.abs(map.hologramMaterial.uniforms.uHologramOpacity.value - 0.4) < 1e-10);
+assert.deepEqual(map.hologram.position.toArray(), [0, 0, -4]);
+assert.equal(map.hologramMesh.geometry, map.mesh.geometry, 'reuse terrain geometry');
+assert.equal(map.hologramMaterial.uniforms.displacementTexture.value, map.texture);
+assert.equal(map.mainMaterial.uniforms.uHologram.value, 0, 'solid terrain remains unchanged');
+assert.equal(map.hologramMaterial.depthWrite, false);
+assert.equal(map.hologram.userData.cameraCollision, false);
+const hits = [];
+map.hologramMesh.raycast(new THREE.Raycaster(), hits);
+assert.equal(hits.length, 0);
+assert(map.hologramMaterial.fragmentShader.includes('if (gridShade < 0.1) discard;'));
+for (const yaw of [0, 0.7, Math.PI / 2, Math.PI]) {
+    player.x += 2;
+    camera.position.set(10 + yaw, 2, 15);
+    look(45, yaw);
+    assert(Math.abs(map.hologramMaterial.uniforms.uHologramOpacity.value - 0.8) < 1e-10);
+    const playerInTerrain = map.mesh.worldToLocal(player.clone());
+    const mapPlayerWorld = map.hologramMesh.localToWorld(playerInTerrain);
+    const mapCenterWorld = map.hologram.getWorldPosition(new THREE.Vector3());
+    const mapUp = new THREE.Vector3(0, 1, 0).transformDirection(map.hologramMesh.matrixWorld);
+    assert(mapUp.distanceTo(new THREE.Vector3(0, 1, 0)) < 1e-9, 'map remains aligned with world gravity');
+    assert(mapPlayerWorld.distanceTo(mapCenterWorld) < 1e-9, 'player stays at minimap center while moving/turning');
+    const projected = mapCenterWorld.clone().project(camera);
+    assert(Math.abs(projected.x) < 1e-9 && Math.abs(projected.y) < 1e-9);
+    const heading = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
+    assert(map.hologramHeading.quaternion.angleTo(heading) < 1e-7, 'terrain turns with view heading');
+}
+look(20);
+assert.equal(map.hologram.visible, false, 'hidden hologram submits no draw calls');
+look(45);
+parent.dispatchEvent({type: 'removed'});
+assert.equal(camera.children.length, 0, 'unloading terrain removes minimap');
+console.log('PASS: sky minimap pitch fade, lazy creation, player centering, heading, collision exclusion and unload');

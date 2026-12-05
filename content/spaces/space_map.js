@@ -2,6 +2,12 @@ import * as THREE from 'three';
 var TempleSpaceMapBuilder = /** @class */ (function () {
     function TempleSpaceMapBuilder(parentScene) {
         this.surfaceShape = [343, 343];
+        this.hologram = null;
+        this.hologramHeading = null;
+        this.hologramMesh = null;
+        this.hologramMaterial = null;
+        this.hologramDistance = 4;
+        this.hologramScale = 0.006;
         /*
     
         flatScale = 160.0;
@@ -28,6 +34,65 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.mesh.position.set(0, 0, this.startOffsetZ);
         this.scene.add(this.mesh);
     }
+    TempleSpaceMapBuilder.prototype.updateHologram = function (camera, playerWorld) {
+        var _this = this;
+        var forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+        var pitch = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)));
+        var t = THREE.MathUtils.clamp((pitch - 32) / (45 - 32), 0, 1);
+        if (t <= 0) {
+            if (this.hologram)
+                this.hologram.visible = false;
+            return; // No minimap allocation or draw calls until it starts fading in.
+        }
+        if (!this.hologram) {
+            this.hologram = new THREE.Group();
+            this.hologram.name = 'Sky terrain minimap';
+            this.hologram.userData.cameraCollision = false;
+            var tilt = new THREE.Group();
+            // Preserve world gravity rather than tilting terrain toward the eye.
+            this.hologram.add(tilt);
+            this.hologramHeading = new THREE.Group();
+            this.hologramHeading.scale.setScalar(this.hologramScale);
+            tilt.add(this.hologramHeading);
+            this.hologramMaterial = this.mainMaterial.clone();
+            this.hologramMaterial.uniforms.displacementTexture.value = this.texture;
+            this.hologramMaterial.uniforms.uHologram.value = 1;
+            this.hologramMaterial.transparent = true;
+            this.hologramMaterial.depthWrite = false;
+            this.hologramMaterial.depthTest = false;
+            this.hologramMaterial.blending = THREE.AdditiveBlending;
+            this.hologramMesh = new THREE.Mesh(this.mesh.geometry, this.hologramMaterial);
+            this.hologramMesh.name = 'Sky terrain contours';
+            this.hologramMesh.raycast = function () { };
+            this.hologramMesh.userData.cameraCollision = false;
+            this.hologramMesh.frustumCulled = false; // Height displacement happens in the shader.
+            this.hologramMesh.renderOrder = 5;
+            this.hologramHeading.add(this.hologramMesh);
+            this.parentScene.addEventListener('removed', function () {
+                var _a, _b;
+                (_a = _this.hologram) === null || _a === void 0 ? void 0 : _a.removeFromParent();
+                (_b = _this.hologramMaterial) === null || _b === void 0 ? void 0 : _b.dispose();
+                _this.hologram = null;
+            });
+        }
+        if (this.hologram.parent !== camera)
+            camera.add(this.hologram);
+        this.hologram.visible = true;
+        this.hologram.position.set(0, 0, -this.hologramDistance);
+        this.hologramMaterial.uniforms.uHologramOpacity.value = t * t * (3 - 2 * t) * 0.8;
+        // Heading-up map, centered on the player rather than on the terrain bounds.
+        this.mesh.updateWorldMatrix(true, false);
+        var localPlayer = this.mesh.worldToLocal(playerWorld.clone());
+        this.hologramMesh.position.copy(localPlayer).multiplyScalar(-1);
+        var heading = Math.atan2(-forward.x, -forward.z);
+        // Cancel camera pitch/roll while retaining its yaw. The map stays
+        // ahead of the eye, but terrain up remains world up.
+        this.hologram.quaternion.copy(camera.getWorldQuaternion(new THREE.Quaternion())).invert()
+            .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading));
+        var terrainRotation = new THREE.Quaternion();
+        this.mesh.getWorldQuaternion(terrainRotation);
+        this.hologramHeading.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading).multiply(terrainRotation);
+    };
     TempleSpaceMapBuilder.prototype.indexFromXY = function (x, y) {
         return (y * this.surfaceShape[0]) + x;
     };
@@ -74,12 +139,14 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         var vertexConsts = ""
             + "const float heightScale = " + this.heightScale + ";\n"
             + "const float heightOffset = " + this.heightOffset + ";\n";
-        var vertexShader = vertexConsts + "\n    uniform sampler2D displacementTexture;\n    uniform float uTime;\n    varying vec2 vUv;\n    varying vec3 vWorldPos;\n\n    void main() {\n        vUv = uv;\n        vec4 displacement = texture2D(displacementTexture, uv);\n        \n        // Use the red channel of the texture for displacement\n        float displacementFactor = ( displacement.r * heightScale ) + heightOffset;\n\n        // Apply displacement along the normal, optionally animated with time\n        vec3 displaceDir = vec3(0,1,0); // normal; \n        vec3 displacedPosition = position + displaceDir * displacementFactor;\n        \n        vec4 worldPos = modelMatrix * vec4(displacedPosition, 1.0);\n        vWorldPos = worldPos.xyz;\n        gl_Position = projectionMatrix * viewMatrix * worldPos;\n    }\n";
-        var fragmentShader = "\n    uniform sampler2D displacementTexture;\n    varying vec2 vUv;\n    varying vec3 vWorldPos;\n\n    const float gridPixelDeltaScale = 1.5;\n    const vec3  gridTileRepeat = vec3( 1.0, 2.0, 1.0 );\n    const float gridShadeXZ = 0.25;\n    const vec3  gridLightDir = normalize( vec3( 1, 1.5, 5 ) );\n    const float gridLightPower = 3.0;\n    const vec4  gridColorGeneral = vec4(0.25, 0.25, 0.25, 1.0);\n    const vec4  gridColorLine = vec4(1.0, 1.0, 1.0, 1.0);\n\n    struct gridSample {\n        vec3 worldPos;\n        vec3 worldNormal;\n        vec3 worldMin;\n        vec3 worldMax;\n    };\n\n    gridSample gridSampleForPixel() {\n        vec3 worldPos = vWorldPos.xyz;\n        vec3 dx = dFdx( worldPos );\n        vec3 dy = dFdy( worldPos );\n        gridSample ans;\n        ans.worldPos = worldPos;\n        ans.worldNormal = normalize( cross( dx, dy ) );\n        float sd = gridPixelDeltaScale;\n        ans.worldMin = min(\n            min( worldPos - dx*sd, worldPos - dy*sd ),\n            min( worldPos + dx*sd, worldPos + dy*sd )\n            );\n        ans.worldMax = max( \n            max( worldPos - dx*sd, worldPos - dy*sd ),\n            max( worldPos + dx*sd, worldPos + dy*sd )\n            );\n        return ans;\n    }\n\n    float gridShadeFromWorldPos(gridSample gsample) {\n        vec3 worldPos = gsample.worldPos;\n        vec3 gridScale = gridTileRepeat;\n        vec3 unitMin = fract( gsample.worldMin * gridScale );\n        vec3 unitMax = fract( gsample.worldMax * gridScale );\n        //vec3 unitDist = clamp( 1.0 - abs( ( unitPos - 0.5 ) / 0.05 ), 0.0, 1.0 );\n        const vec3 gridBias = vec3(0,0.01,0);\n        vec3 unitDist = step( ( unitMax - unitMin ) + gridBias, vec3(0,0,0) );\n        float gridMax = max( max( unitDist.y, gridShadeXZ * unitDist.x ), gridShadeXZ * unitDist.z );\n        float gridShade = clamp( gridMax, 0.0, 1.0 );\n        return gridShade; // vec4( gridShade, gridShade, gridShade, 1.0 );\n    }\n\n    float lightingForGridSample(gridSample gsample) {\n        float nDotL = 1.0 - abs( dot( gridLightDir, gsample.worldNormal ) );\n        float lighting = pow( nDotL, gridLightPower );\n        return lighting;\n    }\n\n    void main() {\n        vec4 displacement = texture2D(displacementTexture, vUv);\n        const vec4 lowerColor = gridColorGeneral;\n        const vec4 upperColor = gridColorLine;\n        gridSample gsample = gridSampleForPixel();\n        float gridShade = gridShadeFromWorldPos(gsample);\n        //if (gridShade < 0.25) discard; // optional wireframe view\n        float lightShade = lightingForGridSample(gsample);\n        vec4 baseColor = mix( lowerColor, upperColor, gridShade ) * lightShade;\n        //vec4 baseColor = vec4( abs(gsample.worldNormal), 1.0 );\n        gl_FragColor = baseColor; // + vec4( 0, 1, 0, 0 );\n    }\n";
+        var vertexShader = vertexConsts + "\n    uniform sampler2D displacementTexture;\n    uniform float uTime;\n    uniform float uHologram;\n    varying vec2 vUv;\n    varying vec3 vWorldPos;\n\n    void main() {\n        vUv = uv;\n        vec4 displacement = texture2D(displacementTexture, uv);\n        \n        // Use the red channel of the texture for displacement\n        float displacementFactor = ( displacement.r * heightScale ) + heightOffset;\n\n        // Apply displacement along the normal, optionally animated with time\n        vec3 displaceDir = vec3(0,1,0); // normal; \n        vec3 displacedPosition = position + displaceDir * displacementFactor;\n        \n        vec4 worldPos = modelMatrix * vec4(displacedPosition, 1.0);\n        vWorldPos = uHologram > 0.5\n            ? displacedPosition + vec3(0.0, 0.0, ".concat(this.startOffsetZ, ") : worldPos.xyz;\n        gl_Position = projectionMatrix * viewMatrix * worldPos;\n    }\n");
+        var fragmentShader = "\n    uniform sampler2D displacementTexture;\n    uniform float uHologram;\n    uniform float uHologramOpacity;\n    varying vec2 vUv;\n    varying vec3 vWorldPos;\n\n    const float gridPixelDeltaScale = 1.5;\n    const vec3  gridTileRepeat = vec3( 1.0, 2.0, 1.0 );\n    const float gridShadeXZ = 0.25;\n    const vec3  gridLightDir = normalize( vec3( 1, 1.5, 5 ) );\n    const float gridLightPower = 3.0;\n    const vec4  gridColorGeneral = vec4(0.25, 0.25, 0.25, 1.0);\n    const vec4  gridColorLine = vec4(1.0, 1.0, 1.0, 1.0);\n\n    struct gridSample {\n        vec3 worldPos;\n        vec3 worldNormal;\n        vec3 worldMin;\n        vec3 worldMax;\n    };\n\n    gridSample gridSampleForPixel() {\n        vec3 worldPos = vWorldPos.xyz;\n        vec3 dx = dFdx( worldPos );\n        vec3 dy = dFdy( worldPos );\n        gridSample ans;\n        ans.worldPos = worldPos;\n        ans.worldNormal = normalize( cross( dx, dy ) );\n        float sd = gridPixelDeltaScale;\n        ans.worldMin = min(\n            min( worldPos - dx*sd, worldPos - dy*sd ),\n            min( worldPos + dx*sd, worldPos + dy*sd )\n            );\n        ans.worldMax = max( \n            max( worldPos - dx*sd, worldPos - dy*sd ),\n            max( worldPos + dx*sd, worldPos + dy*sd )\n            );\n        return ans;\n    }\n\n    float gridShadeFromWorldPos(gridSample gsample) {\n        vec3 worldPos = gsample.worldPos;\n        // Coarser contour spacing keeps the miniature legible at its small size.\n        vec3 gridScale = gridTileRepeat * (uHologram > 0.5 ? 0.12 : 1.0);\n        vec3 unitMin = fract( gsample.worldMin * gridScale );\n        vec3 unitMax = fract( gsample.worldMax * gridScale );\n        //vec3 unitDist = clamp( 1.0 - abs( ( unitPos - 0.5 ) / 0.05 ), 0.0, 1.0 );\n        const vec3 gridBias = vec3(0,0.01,0);\n        vec3 unitDist = step( ( unitMax - unitMin ) + gridBias, vec3(0,0,0) );\n        float gridMax = max( max( unitDist.y, gridShadeXZ * unitDist.x ), gridShadeXZ * unitDist.z );\n        float gridShade = clamp( gridMax, 0.0, 1.0 );\n        return gridShade; // vec4( gridShade, gridShade, gridShade, 1.0 );\n    }\n\n    float lightingForGridSample(gridSample gsample) {\n        float nDotL = 1.0 - abs( dot( gridLightDir, gsample.worldNormal ) );\n        float lighting = pow( nDotL, gridLightPower );\n        return lighting;\n    }\n\n    void main() {\n        vec4 displacement = texture2D(displacementTexture, vUv);\n        const vec4 lowerColor = gridColorGeneral;\n        const vec4 upperColor = gridColorLine;\n        gridSample gsample = gridSampleForPixel();\n        float gridShade = gridShadeFromWorldPos(gsample);\n        if (uHologram > 0.5) {\n            if (gridShade < 0.1) discard;\n            gl_FragColor = vec4(0.45, 0.9, 1.0, gridShade * uHologramOpacity);\n            return;\n        }\n        float lightShade = lightingForGridSample(gsample);\n        vec4 baseColor = mix( lowerColor, upperColor, gridShade ) * lightShade;\n        //vec4 baseColor = vec4( abs(gsample.worldNormal), 1.0 );\n        gl_FragColor = baseColor; // + vec4( 0, 1, 0, 0 );\n    }\n";
         var material = new THREE.ShaderMaterial({
             uniforms: {
                 displacementTexture: { value: this.texture },
-                uTime: { value: 0.0 }
+                uTime: { value: 0.0 },
+                uHologram: { value: 0.0 },
+                uHologramOpacity: { value: 0.0 }
             },
             vertexShader: vertexShader,
             fragmentShader: fragmentShader,
