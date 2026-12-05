@@ -114,13 +114,19 @@ function setup() {
     wheelEvent(); wheel.document.hidden = true; wheel.document.fire('visibilitychange');
     assert.equal(wheel.input.controlGroup.getActives().length, 0);
     const desktop = setup(); desktop.connectAvatar();
-    desktop.press({button: 0, clientX: 10, clientY: 20});
+    desktop.press({button: 0, target: {}}); assert.equal(desktop.requests, 0);
+    desktop.press({button: 0, detail: 1}); assert.equal(desktop.requests, 1);
+    assert.equal(desktop.input.findStreamById(desktop.input.mouseFocusId), null);
+    desktop.press({button: 0, detail: 2}); assert.equal(desktop.requests, 1);
+    assert.equal(desktop.input.mouseCaptureWanted, true);
+    desktop.lock(); desktop.press({button: 0, detail: 2, clientX: 10, clientY: 20});
+    desktop.canvas.fire('dblclick'); assert.equal(desktop.exits, 0);
     let focus = desktop.input.findStreamById(desktop.input.mouseFocusId);
     assert.equal(focus.mode, 'Aim'); assert.equal(focus.isDown, true);
     desktop.document.fire('mouseup', {button: 2}); assert.equal(focus.isDown, true);
     desktop.document.fire('mouseup', {button: 0});
     assert.equal(desktop.input.findStreamById(desktop.input.mouseFocusId), null);
-    desktop.menu(); desktop.lock(); desktop.press({button: 0, clientX: 10, clientY: 20});
+    desktop.press({button: 0, clientX: 10, clientY: 20});
     desktop.document.fire('mousemove', {movementX: 12, movementY: 4, clientX: 10, clientY: 20});
     assert.equal(desktop.input.relativeLook.mode, 'Aim');
     assert.equal(desktop.input.findStreamById(desktop.input.mouseFocusId).unitCurrent.length(), 0);
@@ -144,6 +150,7 @@ function setup() {
     assert.equal(desktop.input.findStreamById(desktop.input.wheelId).mode, 'Fly');
     desktop.window.fire('blur');
     const holding = setup(); holding.connectAvatar({});
+    holding.menu(); holding.lock();
     holding.press({button: 0, clientX: 10, clientY: 20});
     assert.equal(holding.input.findStreamById(holding.input.mouseFocusId).mode, 'RotatingObject');
     holding.window.fire('blur'); assert.equal(holding.input.controlGroup.getActives().length, 0);
@@ -201,6 +208,7 @@ function setup() {
     };
     fallback.menu(); assert.equal(fallback.requests, 0);
     fallback.menu(); assert.equal(fallback.requests, 1);
+    console.log('PASS: left-click capture entry, pending clicks, entry double-click and canvas scope');
     console.log('PASS: right-click drop/release/recapture, Ctrl-click, delayed menus and overlapping focus cancellation');
     console.log('PASS: fly lift easing, standalone Space, touch/cancel, overlap, reversal, altitude preservation and carried objects');
     console.log('PASS: held mouse focus/rotate, captured aiming, Space walk/fly transitions and blur cleanup');

@@ -19,6 +19,7 @@ class ControlFromWeb {
     mouseCapturePending = false;
     mouseCaptureWanted = false;
     suppressCaptureContextMenu = false;
+    suppressCaptureDoubleClick = false;
 
     get isMouseCaptured():boolean {
         return document.pointerLockElement === this.domElement;
@@ -59,6 +60,14 @@ class ControlFromWeb {
         if (event.button === 0 && !event.ctrlKey
             && (event.target === this.domElement || this.isMouseCaptured)) {
             event.preventDefault();
+            if (event.detail !== 2) this.suppressCaptureDoubleClick = false;
+            if (!this.isMouseCaptured) {
+                // The entry click only captures; it must not also grab/focus.
+                // Repeated clicks while the request is pending must not cancel it.
+                this.suppressCaptureDoubleClick = true;
+                if (!this.mouseCapturePending) void this.toggleMouseCapture();
+                return;
+            }
             if (!this.findStreamById(this.mouseFocusId)) {
                 const stream = this.controlGroup.beginStream();
                 stream.rawId = this.mouseFocusId;
@@ -259,6 +268,11 @@ class ControlFromWeb {
         });
         this.domElement.addEventListener('dblclick', ev => {
             ev.preventDefault();
+            // A double-click that entered capture must not immediately exit it.
+            if (this.suppressCaptureDoubleClick) {
+                this.suppressCaptureDoubleClick = false;
+                return;
+            }
             if (this.touchIds.size === 0) void this.toggleMouseCapture();
         });
         document.addEventListener('mousemove', ev => this.onCapturedMouseMove(ev));

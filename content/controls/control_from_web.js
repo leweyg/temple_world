@@ -64,6 +64,7 @@ var ControlFromWeb = /** @class */ (function () {
         this.mouseCapturePending = false;
         this.mouseCaptureWanted = false;
         this.suppressCaptureContextMenu = false;
+        this.suppressCaptureDoubleClick = false;
         this.keysId = -222; //"keys";
         this.keysDirByKey = {
             'a': new THREE.Vector3(-1, 0, 0),
@@ -110,6 +111,11 @@ var ControlFromWeb = /** @class */ (function () {
         });
         this.domElement.addEventListener('dblclick', function (ev) {
             ev.preventDefault();
+            // A double-click that entered capture must not immediately exit it.
+            if (_this_1.suppressCaptureDoubleClick) {
+                _this_1.suppressCaptureDoubleClick = false;
+                return;
+            }
             if (_this_1.touchIds.size === 0)
                 void _this_1.toggleMouseCapture();
         });
@@ -206,6 +212,16 @@ var ControlFromWeb = /** @class */ (function () {
         if (event.button === 0 && !event.ctrlKey
             && (event.target === this.domElement || this.isMouseCaptured)) {
             event.preventDefault();
+            if (event.detail !== 2)
+                this.suppressCaptureDoubleClick = false;
+            if (!this.isMouseCaptured) {
+                // The entry click only captures; it must not also grab/focus.
+                // Repeated clicks while the request is pending must not cancel it.
+                this.suppressCaptureDoubleClick = true;
+                if (!this.mouseCapturePending)
+                    void this.toggleMouseCapture();
+                return;
+            }
             if (!this.findStreamById(this.mouseFocusId)) {
                 var stream = this.controlGroup.beginStream();
                 stream.rawId = this.mouseFocusId;
