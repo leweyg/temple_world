@@ -25,6 +25,11 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         // Twice the original map half-width, independent of zoom.
         this.hologramCropRadius = 1.35;
         this.hologramEnabled = true;
+        this.hasToggledHologram = false;
+        this.showHologramToggleHint = true;
+        this.hologramReminderUsed = false;
+        this.hologramReminderArmed = false;
+        this.hologramLookedAway = false;
         this.hologramToggleDuration = 0.5;
         this.hologramToggleOpacity = 1;
         this.hologramToggleFrom = 1;
@@ -89,11 +94,18 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         var t = THREE.MathUtils.clamp((pitch - 32) / (45 - 32), 0, 1);
         return t * t * (3 - 2 * t);
     };
+    TempleSpaceMapBuilder.prototype.canToggleHologram = function (camera) {
+        return this.hologramPitchFade(camera) > 0.33;
+    };
     TempleSpaceMapBuilder.prototype.tryToggleHologram = function (camera, time) {
         // Check pitch fade independently of the toggle, so an off map can be re-enabled.
-        if (this.hologramPitchFade(camera) <= 0.33)
+        if (!this.canToggleHologram(camera))
             return false;
+        this.hasToggledHologram = true;
         this.hologramEnabled = !this.hologramEnabled;
+        this.showHologramToggleHint = false;
+        this.hologramReminderArmed = !this.hologramEnabled && !this.hologramReminderUsed;
+        this.hologramLookedAway = false;
         this.hologramToggleFrom = this.hologramToggleOpacity;
         this.hologramToggleElapsed = 0;
         time.requestRealtimeForDuration(this.hologramToggleDuration + 0.1);
@@ -107,7 +119,17 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.hologramToggleElapsed += Math.max(0, (_a = time === null || time === void 0 ? void 0 : time.realDt) !== null && _a !== void 0 ? _a : 0);
         var fadeT = Math.min(1, this.hologramToggleElapsed / this.hologramToggleDuration);
         this.hologramToggleOpacity = THREE.MathUtils.lerp(this.hologramToggleFrom, this.hologramEnabled ? 1 : 0, fadeT * fadeT * (3 - 2 * fadeT));
-        var opacity = this.hologramPitchFade(camera) * this.hologramToggleOpacity * 0.8;
+        var pitchFade = this.hologramPitchFade(camera);
+        if (this.hologramReminderArmed && !this.hologramEnabled) {
+            if (pitchFade <= 0.33)
+                this.hologramLookedAway = true;
+            else if (this.hologramLookedAway) {
+                this.showHologramToggleHint = true;
+                this.hologramReminderUsed = true;
+                this.hologramReminderArmed = false;
+            }
+        }
+        var opacity = pitchFade * this.hologramToggleOpacity * 0.8;
         if (opacity <= 0) {
             if (this.hologram)
                 this.hologram.visible = false;

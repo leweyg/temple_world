@@ -14,6 +14,9 @@ interface AvatarSpawnPose {
 class TempleAvatarPose {
     bodyPos = new THREE.Vector3();
     bodyFacing = new THREE.Vector3(0,0,-1);
+    bodyTurnFrequency = 12;
+    private bodyYaw: number | null = null;
+    private bodyYawVelocity = 0;
     viewOffset = new THREE.Vector3(0,2.0,0);
     viewFacing = new THREE.Vector3(0,-0.25,-1.0);
     viewDistanceBase = 7.0;
@@ -71,6 +74,8 @@ class TempleAvatarPose {
         this.bodyFacing.set(this.viewFacing.x, 0, this.viewFacing.z);
         if (this.bodyFacing.lengthSq() < 1e-8) this.bodyFacing.set(0, 0, -1);
         else this.bodyFacing.normalize();
+        this.bodyYaw = Math.atan2(-this.bodyFacing.x, -this.bodyFacing.z);
+        this.bodyYawVelocity = 0;
         this.adjustCameraForViewFacing();
         // Calibrate the camera offset from the saved pose so subsequent frames
         // preserve both positions, including rounding in the debug readouts.
@@ -102,7 +107,26 @@ class TempleAvatarPose {
     applyToBody(time:TempleTime) {
         const to = this.avatar.scene;
         to.position.copy(this.bodyPos);
-        this.applyFacingAsRotation(to, this.bodyFacing);
+        const target = Math.atan2(-this.bodyFacing.x, -this.bodyFacing.z);
+        if (this.bodyYaw === null) this.bodyYaw = target;
+        // Critically damped angular spring: torque = -w²*error - 2w*velocity.
+        // Its exact solution retains momentum through input changes and avoids
+        // frame-rate-sensitive integration jitter or angle-wrap snapping.
+        const error = Math.atan2(Math.sin(this.bodyYaw - target), Math.cos(this.bodyYaw - target));
+        const omega = this.bodyTurnFrequency;
+        const dt = Math.max(0, time.dt ?? time.realDt);
+        const momentum = this.bodyYawVelocity + omega * error;
+        const decay = Math.exp(-omega * dt);
+        const nextError = (error + momentum * dt) * decay;
+        this.bodyYawVelocity = (this.bodyYawVelocity - omega * momentum * dt) * decay;
+        this.bodyYaw = target + nextError;
+        if (Math.abs(nextError) < 0.0001 && Math.abs(this.bodyYawVelocity) < 0.001) {
+            this.bodyYaw = target;
+            this.bodyYawVelocity = 0;
+        } else {
+            time.requestUpdate();
+        }
+        to.quaternion.setFromAxisAngle(this._tvUp, this.bodyYaw);
     }
 
     _cv1 = new THREE.Vector3();

@@ -56,6 +56,7 @@ class TempleAvatarView {
         // Hover follows the latest ray hit even outside aim mode. Synchronize
         // every hit-test because dropping/aim controls can also change focus.
         this.avatar.focus.ensureCentered(hitField);
+        this.avatar.controls?.overlay?.updateMapHint(this.avatar);
     }
 
 }

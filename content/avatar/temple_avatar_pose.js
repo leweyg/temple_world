@@ -6,6 +6,9 @@ var TempleAvatarPose = /** @class */ (function () {
         this.avatar = avatar;
         this.bodyPos = new THREE.Vector3();
         this.bodyFacing = new THREE.Vector3(0, 0, -1);
+        this.bodyTurnFrequency = 12;
+        this.bodyYaw = null;
+        this.bodyYawVelocity = 0;
         this.viewOffset = new THREE.Vector3(0, 2.0, 0);
         this.viewFacing = new THREE.Vector3(0, -0.25, -1.0);
         this.viewDistanceBase = 7.0;
@@ -66,6 +69,8 @@ var TempleAvatarPose = /** @class */ (function () {
             this.bodyFacing.set(0, 0, -1);
         else
             this.bodyFacing.normalize();
+        this.bodyYaw = Math.atan2(-this.bodyFacing.x, -this.bodyFacing.z);
+        this.bodyYawVelocity = 0;
         this.adjustCameraForViewFacing();
         // Calibrate the camera offset from the saved pose so subsequent frames
         // preserve both positions, including rounding in the debug readouts.
@@ -93,9 +98,31 @@ var TempleAvatarPose = /** @class */ (function () {
         this.applyToCamera(time);
     };
     TempleAvatarPose.prototype.applyToBody = function (time) {
+        var _a;
         var to = this.avatar.scene;
         to.position.copy(this.bodyPos);
-        this.applyFacingAsRotation(to, this.bodyFacing);
+        var target = Math.atan2(-this.bodyFacing.x, -this.bodyFacing.z);
+        if (this.bodyYaw === null)
+            this.bodyYaw = target;
+        // Critically damped angular spring: torque = -w²*error - 2w*velocity.
+        // Its exact solution retains momentum through input changes and avoids
+        // frame-rate-sensitive integration jitter or angle-wrap snapping.
+        var error = Math.atan2(Math.sin(this.bodyYaw - target), Math.cos(this.bodyYaw - target));
+        var omega = this.bodyTurnFrequency;
+        var dt = Math.max(0, (_a = time.dt) !== null && _a !== void 0 ? _a : time.realDt);
+        var momentum = this.bodyYawVelocity + omega * error;
+        var decay = Math.exp(-omega * dt);
+        var nextError = (error + momentum * dt) * decay;
+        this.bodyYawVelocity = (this.bodyYawVelocity - omega * momentum * dt) * decay;
+        this.bodyYaw = target + nextError;
+        if (Math.abs(nextError) < 0.0001 && Math.abs(this.bodyYawVelocity) < 0.001) {
+            this.bodyYaw = target;
+            this.bodyYawVelocity = 0;
+        }
+        else {
+            time.requestUpdate();
+        }
+        to.quaternion.setFromAxisAngle(this._tvUp, this.bodyYaw);
     };
     TempleAvatarPose.prototype.applyToControlSpace = function (time) {
         var facing = this._cv1;

@@ -633,6 +633,7 @@ var ControlFromWeb = /** @class */ (function () {
         {
             // update the cursor:
             cur.rawId = this.keysId;
+            cur.isKeyboard = true;
             cur.isDown = isAnyDown;
             cur.isStart = (isAnyDown && (!wasAnyDown));
             cur.isEnd = ((!isAnyDown) && wasAnyDown);

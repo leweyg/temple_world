@@ -42,6 +42,7 @@ class ControllerStream {
     isEnd = false;
     isDown = false;
     isButton = false;
+    isKeyboard = false;
     isGestureStart = false;
     isGestureDrag = false;
     isGestureHold = false;
@@ -66,6 +67,7 @@ class ControllerStream {
         //console.log("Controller stream reset: " + this.rawId);
         this.isFlying = false;
         this.isButton = false;
+        this.isKeyboard = false;
         this.isRelativeLook = false;
         this.isCaptureEntryFocus = false;
         this.isActive = false;

@@ -32,6 +32,11 @@ class TempleSpaceMapBuilder {
     hologramCropRadius = 1.35;
 
     hologramEnabled = true;
+    hasToggledHologram = false;
+    showHologramToggleHint = true;
+    private hologramReminderUsed = false;
+    private hologramReminderArmed = false;
+    private hologramLookedAway = false;
     hologramToggleDuration = 0.5;
     private hologramToggleOpacity = 1;
     private hologramToggleFrom = 1;
@@ -44,10 +49,18 @@ class TempleSpaceMapBuilder {
         return t * t * (3 - 2 * t);
     }
 
+    canToggleHologram(camera: THREE.Camera): boolean {
+        return this.hologramPitchFade(camera) > 0.33;
+    }
+
     tryToggleHologram(camera: THREE.Camera, time: TempleTime): boolean {
         // Check pitch fade independently of the toggle, so an off map can be re-enabled.
-        if (this.hologramPitchFade(camera) <= 0.33) return false;
+        if (!this.canToggleHologram(camera)) return false;
+        this.hasToggledHologram = true;
         this.hologramEnabled = !this.hologramEnabled;
+        this.showHologramToggleHint = false;
+        this.hologramReminderArmed = !this.hologramEnabled && !this.hologramReminderUsed;
+        this.hologramLookedAway = false;
         this.hologramToggleFrom = this.hologramToggleOpacity;
         this.hologramToggleElapsed = 0;
         time.requestRealtimeForDuration(this.hologramToggleDuration + 0.1);
@@ -61,7 +74,16 @@ class TempleSpaceMapBuilder {
         const fadeT = Math.min(1, this.hologramToggleElapsed / this.hologramToggleDuration);
         this.hologramToggleOpacity = THREE.MathUtils.lerp(this.hologramToggleFrom,
             this.hologramEnabled ? 1 : 0, fadeT * fadeT * (3 - 2 * fadeT));
-        const opacity = this.hologramPitchFade(camera) * this.hologramToggleOpacity * 0.8;
+        const pitchFade = this.hologramPitchFade(camera);
+        if (this.hologramReminderArmed && !this.hologramEnabled) {
+            if (pitchFade <= 0.33) this.hologramLookedAway = true;
+            else if (this.hologramLookedAway) {
+                this.showHologramToggleHint = true;
+                this.hologramReminderUsed = true;
+                this.hologramReminderArmed = false;
+            }
+        }
+        const opacity = pitchFade * this.hologramToggleOpacity * 0.8;
         if (opacity <= 0) {
             if (this.hologram) this.hologram.visible = false;
             return; // No minimap allocation or draw calls until it starts fading in.

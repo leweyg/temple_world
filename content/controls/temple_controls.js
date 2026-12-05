@@ -38,6 +38,7 @@ var ControllerStream = /** @class */ (function () {
         this.isEnd = false;
         this.isDown = false;
         this.isButton = false;
+        this.isKeyboard = false;
         this.isGestureStart = false;
         this.isGestureDrag = false;
         this.isGestureHold = false;
@@ -60,6 +61,7 @@ var ControllerStream = /** @class */ (function () {
         //console.log("Controller stream reset: " + this.rawId);
         this.isFlying = false;
         this.isButton = false;
+        this.isKeyboard = false;
         this.isRelativeLook = false;
         this.isCaptureEntryFocus = false;
         this.isActive = false;

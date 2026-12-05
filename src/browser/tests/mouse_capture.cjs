@@ -71,6 +71,23 @@ function setup() {
         firstClick.press({button});
         assert.equal(firstClick.label.textContent, '(hold to focus)', 'either mouse button enables hint');
     }
+    const speed = setup();
+    speed.connectAvatar();
+    speed.avatarControls.avatar.pose.bodyFacing = new THREE.Vector3(0, 0, -1);
+    speed.input.updateKeyState('w', true);
+    const keyboard = speed.input.findStreamById(speed.input.keysId);
+    assert.equal(keyboard.isKeyboard, true);
+    const bodyPosition = speed.avatarControls.avatar.pose.bodyPos;
+    speed.avatarControls.onUseControl_WalkOrFly(keyboard, {dt: 1}, false);
+    const keyboardDistance = bodyPosition.length();
+    bodyPosition.set(0, 0, 0);
+    const speedScroll = speed.input.controlGroup.beginStream();
+    speedScroll.unitCurrent.copy(keyboard.unitCurrent);
+    assert.equal(speedScroll.isKeyboard, false);
+    speed.avatarControls.onUseControl_WalkOrFly(speedScroll, {dt: 1}, false);
+    assert.equal(keyboardDistance, bodyPosition.length() * 4, 'keyboard speed is quadrupled without changing scroll speed');
+    speedScroll.isKeyboard = true; speedScroll.resetStream();
+    assert.equal(speedScroll.isKeyboard, false, 'pooled stream does not retain keyboard multiplier');
     const learned = setup();
     learned.menu(); learned.lock(); learned.unlock(); // Escape is not a learned right-click exit.
     assert.equal(learned.input.rightClickExitCount, 0);
