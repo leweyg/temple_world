@@ -80,14 +80,15 @@ class TempleTime {
     }
 
     private queueUpdate(isForce=false) {
-        if (this.updateIsRequested && !isForce) {
-            return; // already requested
-        }
+        // Coalesce requests, including forced redraws, into one browser frame.
+        if (this.updateIsRequested) return;
         this.updateIsRequested = true;
-        var _this = this;
-        const minTimeoutMS = 1000.0 / (3.0 * this.updateHzMax);
-        // TODO: make sure only one request at a time
-        setTimeout(this.updateCallbackInternal, minTimeoutMS);
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(this.updateCallbackInternal);
+        } else {
+            const remaining = 1 / this.updateHzMax - (TempleTime.timeNowSeconds() - this.timeWallPrevious);
+            setTimeout(this.updateCallbackInternal, Math.max(0, Math.ceil(remaining * 1000)));
+        }
     }
 
     listenToTime(callback:(time:TempleTime)=>void) {
@@ -117,7 +118,10 @@ class TempleTime {
         const cur = TempleTime.timeNowSeconds();
         const delta = cur - this.timeWallPrevious;
         const minTimeStep = 1.0 / this.updateHzMax;
-        if (delta >= minTimeStep) {
+        // rAF intervals jitter slightly around the refresh interval. Avoid
+        // dropping a whole display frame for a sub-millisecond shortfall.
+        const tolerance = typeof requestAnimationFrame === 'function' ? 0.001 : 0;
+        if (delta + tolerance >= minTimeStep) {
             this.requestRedrawCallback();
             if (this.isRealtimeActive() || this.mouseMovePending || (this.mouseTailStarted !== null && TempleTime.timeNowSeconds() - this.mouseTailStarted < this.mouseTailDuration)) {
                 this.queueUpdate();
@@ -205,9 +209,7 @@ class TempleTime {
     }
 
     static timeNowSeconds() {
-        var tm = new Date();
-        var secs = tm.getTime() / 1000;
-        return secs;
+        return typeof performance !== 'undefined' ? performance.now() / 1000 : Date.now() / 1000;
     }
 
     static primary = null;
