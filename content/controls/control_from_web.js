@@ -52,6 +52,9 @@ var ControlFromWeb = /** @class */ (function () {
         this.touchIds = new Set();
         this.isTwoTouch = false;
         this.relativeLook = new ControllerStream();
+        this.mouseCapturePending = false;
+        this.mouseCaptureWanted = false;
+        this.suppressCaptureContextMenu = false;
         this.keysId = -222; //"keys";
         this.keysDirByKey = {
             'a': new THREE.Vector3(-1, 0, 0),
@@ -78,8 +81,15 @@ var ControlFromWeb = /** @class */ (function () {
         this.listenWithKeyboard('keydown', this.onKeyDown, true);
         this.listenWithKeyboard('keyup', this.onKeyUp, true);
         this.listenWithKeyboard('focusout', this.onKeyFocusOut, true);
-        this.domElement.addEventListener('contextmenu', function (ev) {
+        document.addEventListener('mousedown', function (ev) { return _this_1.onMouseDown(ev); }, true);
+        document.addEventListener('contextmenu', function (ev) {
+            if (ev.target !== _this_1.domElement && !_this_1.isMouseCaptured && !_this_1.suppressCaptureContextMenu)
+                return;
             ev.preventDefault();
+            // Keep this set until the next press: platforms may deliver the
+            // context menu on press or release, after the lock has already ended.
+            if (_this_1.suppressCaptureContextMenu)
+                return;
             // Touch long-press is not a request for mouse capture.
             if (_this_1.touchIds.size === 0 && ev.pointerType !== 'touch') {
                 void _this_1.toggleMouseCapture();
@@ -92,6 +102,13 @@ var ControlFromWeb = /** @class */ (function () {
         });
         document.addEventListener('mousemove', function (ev) { return _this_1.onCapturedMouseMove(ev); });
         document.addEventListener('pointerlockchange', function () {
+            _this_1.mouseCapturePending = false;
+            if (_this_1.isMouseCaptured && !_this_1.mouseCaptureWanted) {
+                document.exitPointerLock();
+                return;
+            }
+            if (!_this_1.isMouseCaptured)
+                _this_1.mouseCaptureWanted = false;
             // Clear drag sticks when entering or leaving relative mouse control.
             for (var _i = 0, _a = __spreadArray([], _this_1.controlGroup.getActives(), true); _i < _a.length; _i++) {
                 var stream = _a[_i];
@@ -106,7 +123,11 @@ var ControlFromWeb = /** @class */ (function () {
             }
             _this_1.updateInputStatus();
         });
-        document.addEventListener('pointerlockerror', function () { return _this_1.updateInputStatus(); });
+        document.addEventListener('pointerlockerror', function () {
+            _this_1.mouseCapturePending = false;
+            _this_1.mouseCaptureWanted = false;
+            _this_1.updateInputStatus();
+        });
         this.updateInputStatus();
         this.domElement.addEventListener('touchstart', function (ev) { return ev.preventDefault(); });
     }
@@ -131,24 +152,42 @@ var ControlFromWeb = /** @class */ (function () {
             return __generator(this, function (_a) {
                 switch (_a.label) {
                     case 0:
-                        _a.trys.push([0, 4, , 5]);
-                        if (!this.isMouseCaptured) return [3 /*break*/, 1];
-                        document.exitPointerLock();
-                        return [3 /*break*/, 3];
-                    case 1: return [4 /*yield*/, this.domElement.requestPointerLock()];
+                        if (this.isMouseCaptured || this.mouseCapturePending) {
+                            this.mouseCaptureWanted = false;
+                            if (this.isMouseCaptured)
+                                document.exitPointerLock();
+                            return [2 /*return*/];
+                        }
+                        this.mouseCapturePending = true;
+                        this.mouseCaptureWanted = true;
+                        _a.label = 1;
+                    case 1:
+                        _a.trys.push([1, 3, , 4]);
+                        return [4 /*yield*/, this.domElement.requestPointerLock()];
                     case 2:
                         _a.sent();
-                        _a.label = 3;
-                    case 3: return [3 /*break*/, 5];
-                    case 4:
+                        return [3 /*break*/, 4];
+                    case 3:
                         error_1 = _a.sent();
-                        // Lock may be unavailable or denied; the label follows actual lock state.
+                        this.mouseCapturePending = false;
+                        this.mouseCaptureWanted = false;
                         this.updateInputStatus();
-                        return [3 /*break*/, 5];
-                    case 5: return [2 /*return*/];
+                        return [3 /*break*/, 4];
+                    case 4: return [2 /*return*/];
                 }
             });
         });
+    };
+    ControlFromWeb.prototype.onMouseDown = function (event) {
+        this.suppressCaptureContextMenu = false;
+        var isSecondary = event.button === 2 || (event.button === 0 && event.ctrlKey);
+        if (!isSecondary || (!this.isMouseCaptured && !this.mouseCapturePending))
+            return;
+        event.preventDefault();
+        // Locked input need not produce a contextmenu event. Handle the button
+        // directly, including a right press while another mouse button is held.
+        this.suppressCaptureContextMenu = true;
+        void this.toggleMouseCapture();
     };
     ControlFromWeb.prototype.onCapturedMouseMove = function (event) {
         if (!this.isMouseCaptured)
@@ -174,7 +213,13 @@ var ControlFromWeb = /** @class */ (function () {
         var callback = method.bind(this);
         var _this = this;
         function pointerCallback(ev) {
-            ev.preventDefault();
+            // Canceling pointerdown suppresses compatibility mouse events.
+            // Secondary presses must reach the document-level exit handler.
+            var pointer = ev;
+            if (!(name === 'pointerdown' && pointer.pointerType === 'mouse'
+                && (pointer.button === 2 || (pointer.button === 0 && pointer.ctrlKey)))) {
+                ev.preventDefault();
+            }
             callback(ev);
         }
         ;
@@ -282,7 +327,7 @@ var ControlFromWeb = /** @class */ (function () {
         }
     };
     ControlFromWeb.prototype.onPointerDown = function (event) {
-        if (event.pointerType === 'mouse' && (event.button !== 0 || this.isMouseCaptured))
+        if (event.pointerType === 'mouse' && (event.button !== 0 || event.ctrlKey || this.isMouseCaptured))
             return;
         if (event.pointerType === 'touch') {
             this.touchIds.add(event.pointerId);

@@ -9,6 +9,9 @@ class ControlFromWeb {
     touchIds = new Set<number>();
     isTwoTouch = false;
     relativeLook = new ControllerStream();
+    mouseCapturePending = false;
+    mouseCaptureWanted = false;
+    suppressCaptureContextMenu = false;
 
     get isMouseCaptured():boolean {
         return document.pointerLockElement === this.domElement;
@@ -24,16 +27,33 @@ class ControlFromWeb {
     }
 
     async toggleMouseCapture() {
+        if (this.isMouseCaptured || this.mouseCapturePending) {
+            this.mouseCaptureWanted = false;
+            if (this.isMouseCaptured) document.exitPointerLock();
+            return;
+        }
+        this.mouseCapturePending = true;
+        this.mouseCaptureWanted = true;
         try {
-            if (this.isMouseCaptured) {
-                document.exitPointerLock();
-            } else {
-                await this.domElement.requestPointerLock();
-            }
+            await this.domElement.requestPointerLock();
+            // Older implementations return void before the lock is granted.
+            // Only pointerlockchange/error should complete the pending transition.
         } catch (error) {
-            // Lock may be unavailable or denied; the label follows actual lock state.
+            this.mouseCapturePending = false;
+            this.mouseCaptureWanted = false;
             this.updateInputStatus();
         }
+    }
+
+    onMouseDown(event:MouseEvent) {
+        this.suppressCaptureContextMenu = false;
+        const isSecondary = event.button === 2 || (event.button === 0 && event.ctrlKey);
+        if (!isSecondary || (!this.isMouseCaptured && !this.mouseCapturePending)) return;
+        event.preventDefault();
+        // Locked input need not produce a contextmenu event. Handle the button
+        // directly, including a right press while another mouse button is held.
+        this.suppressCaptureContextMenu = true;
+        void this.toggleMouseCapture();
     }
 
     onCapturedMouseMove(event:MouseEvent) {
@@ -85,8 +105,13 @@ class ControlFromWeb {
         this.listenWithKeyboard( 'keyup', this.onKeyUp, true );
         this.listenWithKeyboard( 'focusout', this.onKeyFocusOut, true );
 
-        this.domElement.addEventListener('contextmenu', ev => {
+        document.addEventListener('mousedown', ev => this.onMouseDown(ev), true);
+        document.addEventListener('contextmenu', ev => {
+            if (ev.target !== this.domElement && !this.isMouseCaptured && !this.suppressCaptureContextMenu) return;
             ev.preventDefault();
+            // Keep this set until the next press: platforms may deliver the
+            // context menu on press or release, after the lock has already ended.
+            if (this.suppressCaptureContextMenu) return;
             // Touch long-press is not a request for mouse capture.
             if (this.touchIds.size === 0 && (ev as PointerEvent).pointerType !== 'touch') {
                 void this.toggleMouseCapture();
@@ -98,6 +123,12 @@ class ControlFromWeb {
         });
         document.addEventListener('mousemove', ev => this.onCapturedMouseMove(ev));
         document.addEventListener('pointerlockchange', () => {
+            this.mouseCapturePending = false;
+            if (this.isMouseCaptured && !this.mouseCaptureWanted) {
+                document.exitPointerLock();
+                return;
+            }
+            if (!this.isMouseCaptured) this.mouseCaptureWanted = false;
             // Clear drag sticks when entering or leaving relative mouse control.
             for (const stream of [...this.controlGroup.getActives()]) {
                 if (stream.rawId === this.keysId || this.touchIds.has(stream.rawId)) continue;
@@ -110,7 +141,11 @@ class ControlFromWeb {
             }
             this.updateInputStatus();
         });
-        document.addEventListener('pointerlockerror', () => this.updateInputStatus());
+        document.addEventListener('pointerlockerror', () => {
+            this.mouseCapturePending = false;
+            this.mouseCaptureWanted = false;
+            this.updateInputStatus();
+        });
         this.updateInputStatus();
         this.domElement.addEventListener('touchstart', ev => ev.preventDefault());
     }
@@ -127,7 +162,13 @@ class ControlFromWeb {
         var callback = method.bind(this);
         var _this = this;
         function pointerCallback(ev:Event) {
-            ev.preventDefault();
+            // Canceling pointerdown suppresses compatibility mouse events.
+            // Secondary presses must reach the document-level exit handler.
+            const pointer = ev as PointerEvent;
+            if (!(name === 'pointerdown' && pointer.pointerType === 'mouse'
+                && (pointer.button === 2 || (pointer.button === 0 && pointer.ctrlKey)))) {
+                ev.preventDefault();
+            }
             callback(ev);
         };
         if ( ! isDocLevel) {
@@ -249,7 +290,7 @@ class ControlFromWeb {
     }
 
     onPointerDown( event:PointerEvent ) {
-        if (event.pointerType === 'mouse' && (event.button !== 0 || this.isMouseCaptured)) return;
+        if (event.pointerType === 'mouse' && (event.button !== 0 || event.ctrlKey || this.isMouseCaptured)) return;
         if (event.pointerType === 'touch') {
             this.touchIds.add(event.pointerId);
             if (this.touchIds.size >= 2) this.isTwoTouch = true;
