@@ -87,6 +87,10 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.brightness = 1;
         _this.isHeld = false;
         _this.isCentered = false;
+        _this.focusScaleFrom = 1;
+        _this.focusScaleTarget = 1;
+        _this.focusScaleStarted = 0;
+        _this.focusScaleDuration = 0.18;
         _this.flameOpacityFlicker = 1;
         _this.flameBottom = null;
         _this.flameTop = new THREE.Vector3();
@@ -187,6 +191,10 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.assetsReady = _this.loadAtlas().catch(function (error) { return console.error('Could not load offering flame', error); });
         return _this;
     }
+    SpaceTrainingCandle.prototype.focusScaleAt = function (seconds) {
+        var t = THREE.MathUtils.clamp((seconds - this.focusScaleStarted) / this.focusScaleDuration, 0, 1);
+        return THREE.MathUtils.lerp(this.focusScaleFrom, this.focusScaleTarget, t * t * (3 - 2 * t));
+    };
     SpaceTrainingCandle.prototype.flameLiftAt = function (seconds) {
         var t = THREE.MathUtils.clamp((seconds - this.flameLiftStarted) / this.flameLiftDuration, 0, 1);
         return THREE.MathUtils.lerp(this.flameLiftFrom, this.flameLiftTarget, t * t * (3 - 2 * t));
@@ -280,6 +288,12 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             * ((_h = this.options.flameLiftFraction) !== null && _h !== void 0 ? _h : 0) * this.flameLiftAt(seconds), 0);
         if (this.is_focusable)
             this.updateFlameMotion(seconds);
+        // Apply feedback after physics so growing the flame does not drive its
+        // point springs. Raise its center to keep the enlarged fire above the holder.
+        var focusScale = this.focusScaleAt(seconds);
+        this.flame.position.y += this.flame.scale.y * (focusScale - 1) / 2;
+        this.flame.scale.x *= focusScale;
+        this.flame.scale.y *= focusScale;
         this.updateFlameOpacity();
         this.light.position.copy(this.flame.position).add(new THREE.Vector3(0, 0.05, 0));
         if (this.atlas && this.texture) {
@@ -429,6 +443,14 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
     SpaceTrainingCandle.prototype.doFocusedChanged = function (isHeld, isCentered) {
         var _a, _b;
         var released = this.isHeld && !isHeld;
+        var target = this.is_focusable && (isHeld || isCentered) ? 2 : 1;
+        if (target !== this.focusScaleTarget) {
+            var seconds = this.world.time.timeVirtualCurrent;
+            this.focusScaleFrom = this.focusScaleAt(seconds);
+            this.focusScaleTarget = target;
+            this.focusScaleStarted = seconds;
+            this.world.time.requestRealtimeForDuration(this.focusScaleDuration);
+        }
         this.isHeld = isHeld;
         this.isCentered = isCentered;
         this.updateFlameOpacity();

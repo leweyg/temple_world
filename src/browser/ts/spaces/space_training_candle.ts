@@ -49,6 +49,15 @@ class SpaceTrainingCandle extends TempleFieldBase {
     brightness = 1;
     isHeld = false;
     private isCentered = false;
+    private focusScaleFrom = 1;
+    private focusScaleTarget = 1;
+    private focusScaleStarted = 0;
+    private readonly focusScaleDuration = 0.18;
+
+    private focusScaleAt(seconds: number): number {
+        const t = THREE.MathUtils.clamp((seconds - this.focusScaleStarted) / this.focusScaleDuration, 0, 1);
+        return THREE.MathUtils.lerp(this.focusScaleFrom, this.focusScaleTarget, t * t * (3 - 2 * t));
+    }
     private flameOpacityFlicker = 1;
     private flameBottom: THREE.Vector3 | null = null;
     private flameTop = new THREE.Vector3();
@@ -234,6 +243,12 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.flame.position.set(0, restingHeight + 0.44 * flameScale
             * (this.options.flameLiftFraction ?? 0) * this.flameLiftAt(seconds), 0);
         if (this.is_focusable) this.updateFlameMotion(seconds);
+        // Apply feedback after physics so growing the flame does not drive its
+        // point springs. Raise its center to keep the enlarged fire above the holder.
+        const focusScale = this.focusScaleAt(seconds);
+        this.flame.position.y += this.flame.scale.y * (focusScale - 1) / 2;
+        this.flame.scale.x *= focusScale;
+        this.flame.scale.y *= focusScale;
         this.updateFlameOpacity();
         this.light.position.copy(this.flame.position).add(new THREE.Vector3(0, 0.05, 0));
         if (this.atlas && this.texture) {
@@ -375,6 +390,14 @@ class SpaceTrainingCandle extends TempleFieldBase {
 
     override doFocusedChanged(isHeld: boolean, isCentered: boolean) {
         const released = this.isHeld && !isHeld;
+        const target = this.is_focusable && (isHeld || isCentered) ? 2 : 1;
+        if (target !== this.focusScaleTarget) {
+            const seconds = this.world.time.timeVirtualCurrent;
+            this.focusScaleFrom = this.focusScaleAt(seconds);
+            this.focusScaleTarget = target;
+            this.focusScaleStarted = seconds;
+            this.world.time.requestRealtimeForDuration(this.focusScaleDuration);
+        }
         this.isHeld = isHeld;
         this.isCentered = isCentered;
         this.updateFlameOpacity();
