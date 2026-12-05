@@ -355,7 +355,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         velocity.addScaledVector(momentum, -omega * dt).multiplyScalar(decay);
     };
     SpaceTrainingCandle.prototype.updateFlameOpacity = function () {
-        var opacity = this.is_focusable ? (this.isNearTarget ? 0.9 : 0.5) : 1;
+        var opacity = this.is_focusable ? (this.isNearTarget ? 0.9 : 0.4) : 1;
         this.flameMaterial.opacity = opacity * this.flameOpacityFlicker * this.brightness;
     };
     SpaceTrainingCandle.prototype.setNearTarget = function (nearby) {

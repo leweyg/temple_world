@@ -314,7 +314,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
     }
 
     private updateFlameOpacity() {
-        const opacity = this.is_focusable ? (this.isNearTarget ? 0.9 : 0.5) : 1;
+        const opacity = this.is_focusable ? (this.isNearTarget ? 0.9 : 0.4) : 1;
         this.flameMaterial.opacity = opacity * this.flameOpacityFlicker * this.brightness;
     }
 

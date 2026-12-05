@@ -144,7 +144,7 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     const motionTime = world.time.timeVirtualCurrent + 0.5;
     const motionFlicker = 0.86 + 0.09 * Math.sin(motionTime * 17) + 0.05 * Math.sin(motionTime * 31);
     assert(candle.flame.scale.y < 0.44 * motionFlicker, 'moving flame shrinks');
-    const motionOpacityRatio = candle.flameMaterial.opacity / (0.5 * (0.8 + 0.2 * motionFlicker));
+    const motionOpacityRatio = candle.flameMaterial.opacity / (0.4 * (0.8 + 0.2 * motionFlicker));
     const motionSizeRatio = candle.flame.scale.y / (0.44 * motionFlicker);
     assert(Math.abs(motionOpacityRatio - 1) < 1e-10, 'movement leaves opacity unchanged');
     const renderCamera = new THREE.PerspectiveCamera();
@@ -177,7 +177,7 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     candle.flameMaterial.onBeforeCompile(smallShader);
     assert(smallShader.fragmentShader.includes('diffuseColor.bgr'), 'same flame effect tinted red');
     const idleOpacity = candle.flameMaterial.opacity;
-    assert(idleOpacity <= 0.5 && idleOpacity > 0.45);
+    assert(idleOpacity <= 0.4 && idleOpacity > 0.36);
     candle.doFocusedChanged(false, true);
     assert.equal(candle.flameMaterial.opacity, idleOpacity, 'hover leaves opacity unchanged');
     assert.equal(candle.light.color.getHex(), 0xffffff);
@@ -187,7 +187,7 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     assert.equal(candle.light.color.getHex(), 0xffffff);
     assert.equal(candle.flameMaterial.opacity, idleOpacity, 'holding leaves opacity unchanged');
     candle.setNearTarget(true);
-    assert(Math.abs(candle.flameMaterial.opacity / idleOpacity - 0.9 / 0.5) < 1e-10,
+    assert(Math.abs(candle.flameMaterial.opacity / idleOpacity - 0.9 / 0.4) < 1e-10,
         'only proximity to the target increases opacity');
     candle.setNearTarget(false);
     assert.equal(candle.flameMaterial.opacity, idleOpacity, 'leaving target restores normal opacity');

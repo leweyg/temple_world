@@ -86,8 +86,57 @@ function setup() {
     assert.equal(speedScroll.isKeyboard, false);
     speed.avatarControls.onUseControl_WalkOrFly(speedScroll, {dt: 1}, false);
     assert.equal(keyboardDistance, bodyPosition.length() * 5, 'keyboard walking is five units per second without changing scroll speed');
+    bodyPosition.set(0, 0, 0);
+    speedScroll.isTouch = true;
+    speed.avatarControls.onUseControl_WalkOrFly(speedScroll, {dt: 1}, false);
+    assert.equal(bodyPosition.length(), keyboardDistance, 'touch quadrant walking matches WASD speed');
+    speed.avatarControls.avatar.pose.viewFacing = new THREE.Vector3(0, 0, -1);
+    bodyPosition.set(0, 0, 0);
+    speed.avatarControls.onUseControl_WalkOrFly(speedScroll, {dt: 1}, true);
+    assert.equal(bodyPosition.length(), 12, 'touch quadrant flying matches keyboard flight speed');
     speedScroll.isKeyboard = true; speedScroll.resetStream();
     assert.equal(speedScroll.isKeyboard, false, 'pooled stream does not retain keyboard multiplier');
+    assert.equal(speedScroll.isTouch, false, 'pooled stream does not retain touch multiplier');
+    const lookSpeed = setup();
+    lookSpeed.connectAvatar();
+    const lookAvatar = lookSpeed.avatarControls.avatar;
+    lookAvatar.pose.adjustCameraForViewFacing = () => {};
+    lookAvatar.view = {latestCenterField: () => null};
+    lookAvatar.focus.ensureCentered = () => {};
+    const turnAngle = (isTouch, isAim, vertical = false) => {
+        lookAvatar.pose.viewFacing = new THREE.Vector3(0, 0, -1);
+        lookSpeed.avatarControls.onUseControl_LookOrAim({isTouch,
+            unitCurrent: new THREE.Vector3(vertical ? 0 : 1, vertical ? 1 : 0, 0)}, {dt: 0.2}, isAim);
+        return Math.acos(-lookAvatar.pose.viewFacing.z);
+    };
+    for (const vertical of [false, true]) {
+        assert(Math.abs(turnAngle(true, false, vertical) - 2 * turnAngle(false, false, vertical)) < 1e-10,
+            'normal touch look turns twice as fast in both axes');
+        assert(Math.abs(turnAngle(true, true, vertical) - turnAngle(false, true, vertical)) < 1e-10,
+            'focus turn speed is unchanged');
+    }
+    for (const width of [800, 360]) {
+        const touchSpeed = setup();
+        touchSpeed.canvas.scrollWidth = width;
+        touchSpeed.connectAvatar();
+        const avatar = touchSpeed.avatarControls.avatar;
+        avatar.pose.bodyFacing = new THREE.Vector3(0, 0, -1);
+        avatar.pose.viewFacing = new THREE.Vector3(0, 0, -1);
+        for (const flying of [false, true]) {
+            const down = {pointerType: 'touch', pointerId: 41, target: touchSpeed.canvas,
+                offsetX: width * 0.25, offsetY: flying ? 150 : 450};
+            touchSpeed.canvas.fire('pointerdown', down);
+            touchSpeed.canvas.fire('pointermove', {...down, offsetX: down.offsetX + 100});
+            const stream = touchSpeed.input.findStreamById(41);
+            assert(stream.isTouch, 'real touch pointer initialization preserves touch identity');
+            assert.equal(stream.mode, flying ? 'Fly' : 'Walk', 'quadrant is based on the current viewport');
+            avatar.pose.bodyPos.set(0, 0, 0);
+            touchSpeed.avatarControls.onUseControl_WalkOrFly(stream, {dt: 1}, flying);
+            assert.equal(avatar.pose.bodyPos.length(), flying ? 12 : 5,
+                'actual touch gestures receive the boost at full and narrow viewport widths');
+            touchSpeed.canvas.fire('pointerup', down);
+        }
+    }
     const learned = setup();
     learned.menu(); learned.lock(); learned.unlock(); // Escape is not a learned right-click exit.
     assert.equal(learned.input.rightClickExitCount, 0);

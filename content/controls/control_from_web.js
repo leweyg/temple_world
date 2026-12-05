@@ -487,6 +487,7 @@ var ControlFromWeb = /** @class */ (function () {
         if (isStart) {
             // TODO: close previous stream
             stream.resetStream();
+            stream.isTouch = event.pointerType === 'touch';
         }
         stream.rawPrevious.copy(stream.rawCurrent);
         // main coordinate transfer from HTML-DOM happens here:

@@ -487,7 +487,9 @@ class TempleAvatarControls {
         }
         tv2.copy(tv1);
         const baseSpeed = isFly ? ControlSettings.speedFly : ControlSettings.speedWalk
-        tv1.multiplyScalar(baseSpeed * time.dt * (control.isKeyboard ? (isFly ? 4 : 5) : 1));
+        // Touch quadrants share WASD speed, retaining analog drag strength.
+        const inputSpeed = control.isKeyboard || control.isTouch ? (isFly ? 4 : 5) : 1;
+        tv1.multiplyScalar(baseSpeed * time.dt * inputSpeed);
         const minToTurn = 0.1;
         if (motion > minToTurn) {
             this.avatar.pose.bodyPos.add(tv1);
@@ -552,7 +554,8 @@ class TempleAvatarControls {
         const tq1 = this._tq1;
         const prevFacing = this.avatar.pose.viewFacing;
         const nxtFacing = this._tvFacing;
-        const lookSpeed = isAim ? ControlSettings.lookRateAimScalar : 1.0;
+        const lookSpeed = isAim ? ControlSettings.lookRateAimScalar
+            : control.isTouch && !control.isRelativeLook ? 2 : 1;
         nxtFacing.copy(prevFacing);
 
         const avatarSide = this._tv1;

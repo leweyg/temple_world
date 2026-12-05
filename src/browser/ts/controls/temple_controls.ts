@@ -43,6 +43,7 @@ class ControllerStream {
     isDown = false;
     isButton = false;
     isKeyboard = false;
+    isTouch = false;
     isGestureStart = false;
     isGestureDrag = false;
     isGestureHold = false;
@@ -68,6 +69,7 @@ class ControllerStream {
         this.isFlying = false;
         this.isButton = false;
         this.isKeyboard = false;
+        this.isTouch = false;
         this.isRelativeLook = false;
         this.isCaptureEntryFocus = false;
         this.isActive = false;
