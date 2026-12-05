@@ -10,6 +10,9 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.hologramMaterial = null;
         this.hologramTemple = null;
         this.hologramTempleMaterial = null;
+        this.avatarArrows = [];
+        this.avatarArrowGeometry = null;
+        this.avatarArrowMaterial = null;
         this.floorHologram = null;
         this.floorTerrain = null;
         this.floorTemple = null;
@@ -160,10 +163,15 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
             this.hologramMesh.renderOrder = 5;
             this.hologramHeading.add(this.hologramMesh);
             this.parentScene.addEventListener('removed', function () {
-                var _a, _b, _c;
+                var _a, _b, _c, _d, _e;
                 (_a = _this.hologram) === null || _a === void 0 ? void 0 : _a.removeFromParent();
                 (_b = _this.hologramMaterial) === null || _b === void 0 ? void 0 : _b.dispose();
                 (_c = _this.hologramTempleMaterial) === null || _c === void 0 ? void 0 : _c.dispose();
+                (_d = _this.avatarArrowGeometry) === null || _d === void 0 ? void 0 : _d.dispose();
+                (_e = _this.avatarArrowMaterial) === null || _e === void 0 ? void 0 : _e.dispose();
+                _this.avatarArrows = [];
+                _this.avatarArrowGeometry = null;
+                _this.avatarArrowMaterial = null;
                 _this.hologramTemple = null;
                 _this.hologramTempleMaterial = null;
                 _this.hologram = null;
@@ -201,6 +209,49 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.mesh.getWorldQuaternion(terrainRotation);
         this.hologramHeading.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading).multiply(terrainRotation);
         this.updateTempleHologram(templeLines);
+    };
+    TempleSpaceMapBuilder.prototype.updateAvatarHologram = function (parts) {
+        var _a, _b;
+        if (!((_a = this.hologram) === null || _a === void 0 ? void 0 : _a.visible) || !this.hologramMesh)
+            return;
+        if (!this.avatarArrowGeometry) {
+            // Open 3D arrow pointing along the avatar's local forward (-Z).
+            var tail = new THREE.Vector3(0, 0, 0.2);
+            var tip = new THREE.Vector3(0, 0, -0.9);
+            var points = [tail, tip];
+            for (var _i = 0, _c = [new THREE.Vector3(-0.22, 0, -0.5), new THREE.Vector3(0.22, 0, -0.5),
+                new THREE.Vector3(0, -0.16, -0.5), new THREE.Vector3(0, 0.16, -0.5)]; _i < _c.length; _i++) {
+                var wing = _c[_i];
+                points.push(tip, wing);
+            }
+            this.avatarArrowGeometry = new THREE.BufferGeometry().setFromPoints(points);
+            this.avatarArrowGeometry.center();
+            this.avatarArrowGeometry.scale(6, 6, 6);
+            this.avatarArrowMaterial = new THREE.LineBasicMaterial({ color: 0xffffff,
+                transparent: true, depthTest: false, depthWrite: false });
+        }
+        this.avatarArrowMaterial.opacity = this.hologramMaterial.uniforms.uHologramOpacity.value;
+        var toTerrain = this.mesh.matrixWorld.clone().invert();
+        for (var i = 0; i < parts.length; i++) {
+            var arrow = this.avatarArrows[i];
+            if (!arrow) {
+                arrow = new THREE.LineSegments(this.avatarArrowGeometry, this.avatarArrowMaterial);
+                arrow.name = (_b = ['Minimap legs direction', 'Minimap torso direction', 'Minimap head direction'][i]) !== null && _b !== void 0 ? _b : 'Minimap avatar direction';
+                arrow.matrixAutoUpdate = false;
+                arrow.raycast = function () { };
+                arrow.userData.cameraCollision = false;
+                arrow.renderOrder = 7;
+                this.hologramMesh.add(arrow);
+                this.avatarArrows.push(arrow);
+            }
+            parts[i].scene.updateWorldMatrix(true, false);
+            // Actual sphere positions and smoothed body orientation, rather
+            // than the camera heading or instantaneous movement target.
+            arrow.matrix.copy(toTerrain).multiply(parts[i].scene.matrixWorld);
+            arrow.visible = true;
+        }
+        for (var i = parts.length; i < this.avatarArrows.length; i++)
+            this.avatarArrows[i].visible = false;
     };
     TempleSpaceMapBuilder.prototype.updateFloorHologram = function (temple, source, layout, opacity, solved, time) {
         var _this = this;

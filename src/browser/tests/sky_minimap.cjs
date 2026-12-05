@@ -108,6 +108,30 @@ assert.equal(map.hologramTemple.userData.cameraCollision, false);
 assert(map.hologramTempleMaterial.fragmentShader.includes('if (radius >= cropRadius) discard;'));
 map.updateHologram(camera, player, null);
 assert.equal(map.hologramTemple.visible, false, 'unloaded temple is hidden');
+const avatarRoot = new THREE.Group();
+avatarRoot.position.copy(player);
+avatarRoot.rotation.y = 0.8;
+const bodyParts = [1, 3, 5].map(height => {
+    const sphere = new THREE.Group(); sphere.position.y = height / 6;
+    avatarRoot.add(sphere); return {scene: sphere};
+});
+map.updateAvatarHologram(bodyParts);
+assert.equal(map.avatarArrows.length, 3);
+map.avatarArrowGeometry.computeBoundingBox();
+assert(map.avatarArrowGeometry.boundingBox.getCenter(new THREE.Vector3()).length() < 1e-7,
+    'arrow geometry is centered on each avatar sphere');
+camera.updateMatrixWorld(true);
+for (let i = 0; i < bodyParts.length; i++) {
+    const marker = map.avatarArrows[i];
+    const partWorld = bodyParts[i].scene.getWorldPosition(new THREE.Vector3());
+    const expected = partWorld.sub(player).multiplyScalar(map.hologramScale * map.hologramZoom)
+        .add(map.hologram.getWorldPosition(new THREE.Vector3()));
+    assert(marker.getWorldPosition(new THREE.Vector3()).distanceTo(expected) < 1e-8);
+    const forward = new THREE.Vector3(0, 0, -1).transformDirection(marker.matrixWorld);
+    assert(forward.distanceTo(new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.8)) < 1e-8);
+    const hits = []; marker.raycast(new THREE.Raycaster(), hits); assert.equal(hits.length, 0);
+}
+assert.equal(map.avatarArrowMaterial.opacity, map.hologramMaterial.uniforms.uHologramOpacity.value);
 // Toggle fade uses elapsed time, and pitch eligibility still works when off.
 const animationRequests = [];
 const time = {realDt: 0, requestRealtimeForDuration: seconds => animationRequests.push(seconds)};

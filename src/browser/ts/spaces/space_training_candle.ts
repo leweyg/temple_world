@@ -243,6 +243,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.flame.visible = lit && !!this.texture?.image;
         this.light.visible = lit;
         if (lit) this.updateFromTime(this.world.time);
+        else this.onPlacementChanged?.(this);
         ResourceTree.RequestUpdate(); // User action only, never an animation loop.
     }
 

@@ -280,12 +280,14 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         ResourceTree.RequestUpdate();
     };
     SpaceTrainingCandle.prototype.setLit = function (lit) {
-        var _a;
+        var _a, _b;
         this.isLit = lit;
         this.flame.visible = lit && !!((_a = this.texture) === null || _a === void 0 ? void 0 : _a.image);
         this.light.visible = lit;
         if (lit)
             this.updateFromTime(this.world.time);
+        else
+            (_b = this.onPlacementChanged) === null || _b === void 0 ? void 0 : _b.call(this, this);
         ResourceTree.RequestUpdate(); // User action only, never an animation loop.
     };
     SpaceTrainingCandle.prototype.doTransformChanged = function () {

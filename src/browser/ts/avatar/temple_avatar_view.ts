@@ -27,6 +27,7 @@ class TempleAvatarView {
         const world = this.avatar.world;
         world.space?.terrainMap?.updateHologram(this.cameraThree,
             this.avatar.scene.getWorldPosition(new THREE.Vector3()), world.space.temple?.lines ?? null, world.time);
+        world.space?.terrainMap?.updateAvatarHologram(this.avatar.body.primary);
         const temple = world.space?.temple;
         const shuzzleSolved = world.space?.eastAltar?.shuzzle?.isSolved ?? false;
         world.space?.terrainMap?.updateFloorHologram(temple?.scene ?? null, temple?.lines ?? null,

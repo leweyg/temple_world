@@ -16,6 +16,9 @@ class TempleSpaceMapBuilder {
     private hologramMaterial: THREE.ShaderMaterial | null = null;
     private hologramTemple: THREE.LineSegments | null = null;
     private hologramTempleMaterial: THREE.ShaderMaterial | null = null;
+    private avatarArrows: THREE.LineSegments[] = [];
+    private avatarArrowGeometry: THREE.BufferGeometry | null = null;
+    private avatarArrowMaterial: THREE.LineBasicMaterial | null = null;
     private floorHologram: THREE.Group | null = null;
     private floorTerrain: THREE.Mesh | null = null;
     private floorTemple: THREE.LineSegments | null = null;
@@ -116,6 +119,11 @@ class TempleSpaceMapBuilder {
                 this.hologram?.removeFromParent();
                 this.hologramMaterial?.dispose();
                 this.hologramTempleMaterial?.dispose();
+                this.avatarArrowGeometry?.dispose();
+                this.avatarArrowMaterial?.dispose();
+                this.avatarArrows = [];
+                this.avatarArrowGeometry = null;
+                this.avatarArrowMaterial = null;
                 this.hologramTemple = null;
                 this.hologramTempleMaterial = null;
                 this.hologram = null;
@@ -151,6 +159,46 @@ class TempleSpaceMapBuilder {
         this.mesh.getWorldQuaternion(terrainRotation);
         this.hologramHeading!.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading).multiply(terrainRotation);
         this.updateTempleHologram(templeLines);
+    }
+
+    updateAvatarHologram(parts: {scene: THREE.Object3D}[]) {
+        if (!this.hologram?.visible || !this.hologramMesh) return;
+        if (!this.avatarArrowGeometry) {
+            // Open 3D arrow pointing along the avatar's local forward (-Z).
+            const tail = new THREE.Vector3(0, 0, 0.2);
+            const tip = new THREE.Vector3(0, 0, -0.9);
+            const points = [tail, tip];
+            for (const wing of [new THREE.Vector3(-0.22, 0, -0.5), new THREE.Vector3(0.22, 0, -0.5),
+                new THREE.Vector3(0, -0.16, -0.5), new THREE.Vector3(0, 0.16, -0.5)]) {
+                points.push(tip, wing);
+            }
+            this.avatarArrowGeometry = new THREE.BufferGeometry().setFromPoints(points);
+            this.avatarArrowGeometry.center();
+            this.avatarArrowGeometry.scale(6, 6, 6);
+            this.avatarArrowMaterial = new THREE.LineBasicMaterial({color: 0xffffff,
+                transparent: true, depthTest: false, depthWrite: false});
+        }
+        this.avatarArrowMaterial!.opacity = this.hologramMaterial!.uniforms.uHologramOpacity.value;
+        const toTerrain = this.mesh.matrixWorld.clone().invert();
+        for (let i = 0; i < parts.length; i++) {
+            let arrow = this.avatarArrows[i];
+            if (!arrow) {
+                arrow = new THREE.LineSegments(this.avatarArrowGeometry, this.avatarArrowMaterial!);
+                arrow.name = ['Minimap legs direction', 'Minimap torso direction', 'Minimap head direction'][i] ?? 'Minimap avatar direction';
+                arrow.matrixAutoUpdate = false;
+                arrow.raycast = () => {};
+                arrow.userData.cameraCollision = false;
+                arrow.renderOrder = 7;
+                this.hologramMesh.add(arrow);
+                this.avatarArrows.push(arrow);
+            }
+            parts[i].scene.updateWorldMatrix(true, false);
+            // Actual sphere positions and smoothed body orientation, rather
+            // than the camera heading or instantaneous movement target.
+            arrow.matrix.copy(toTerrain).multiply(parts[i].scene.matrixWorld);
+            arrow.visible = true;
+        }
+        for (let i = parts.length; i < this.avatarArrows.length; i++) this.avatarArrows[i].visible = false;
     }
 
     updateFloorHologram(temple: THREE.Object3D | null, source: THREE.LineSegments | null,

@@ -43,7 +43,7 @@ var TempleSpace = /** @class */ (function () {
             });
             var candle = new SpaceTrainingCandle(pyramid.scene, resource, world, function () { return null; }, {
                 name: 'PyramidFirstFloorCandle', position: pyramid.firstFloorCenter(),
-                scale: 3, flameScale: 3.1, flameCenterHeight: -0.02, flameLiftFraction: 0.3, lit: true, brightness: _this_1.offeringCompleted ? 1 : 0.5, red: true, movable: false, tall: true,
+                scale: 3, flameScale: 3.1, flameCenterHeight: -0.02, flameLiftFraction: 0.3, lit: true, brightness: _this_1.offeringCompleted && _this_1.offeringNearby ? 1 : 0.5, red: true, movable: false, tall: true,
             });
             _this_1.pyramidCandle = candle;
             candle.setFlameRaised(_this_1.offeringNearby);
@@ -55,7 +55,7 @@ var TempleSpace = /** @class */ (function () {
         this.registerLevelByCallback("SpaceTrainingCandle", function (k, resource) {
             var candle = new SpaceTrainingCandle(k, resource, world, function () { var _a, _b; return (_b = (_a = _this_1.trainingBoxes) === null || _a === void 0 ? void 0 : _a.offeringTargetWorld()) !== null && _b !== void 0 ? _b : null; }, { animationPhaseOffset: 0.5 });
             candle.onReleased = function (offering) { return _this_1.onOfferingReleased(offering); };
-            candle.onPlacementChanged = function (offering) { return _this_1.updateOfferingProximity(offering.sceneRoot); };
+            candle.onPlacementChanged = function (offering) { return _this_1.updateOfferingProximity(offering); };
             k.addEventListener('removed', function () { return _this_1.updateOfferingProximity(null); });
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", function (k) {
@@ -77,22 +77,27 @@ var TempleSpace = /** @class */ (function () {
     }
     TempleSpace.prototype.updateOfferingProximity = function (offering) {
         var _a, _b, _c, _d, _e;
-        var nearby = (_b = (_a = this.trainingBoxes) === null || _a === void 0 ? void 0 : _a.updateOfferingHighlight(offering)) !== null && _b !== void 0 ? _b : false;
+        var nearby = (_b = (_a = this.trainingBoxes) === null || _a === void 0 ? void 0 : _a.updateOfferingHighlight((offering === null || offering === void 0 ? void 0 : offering.isLit) ? offering.sceneRoot : null)) !== null && _b !== void 0 ? _b : false;
         var changed = nearby !== this.offeringNearby;
         this.offeringNearby = nearby;
         (_c = this.pyramidCandle) === null || _c === void 0 ? void 0 : _c.setFlameRaised(nearby);
+        var brightness = this.offeringCompleted && nearby ? 1 : 0.5;
+        if (this.pyramidCandle && this.pyramidCandle.brightness !== brightness) {
+            this.pyramidCandle.setBrightness(brightness);
+        }
         if (changed) {
             // Finish the rise/fall, then keep the settled flame visible for one second.
             this.world.time.requestRealtimeForDuration(((_e = (_d = this.pyramidCandle) === null || _d === void 0 ? void 0 : _d.flameLiftDuration) !== null && _e !== void 0 ? _e : 1.5) + 1);
         }
     };
     TempleSpace.prototype.onOfferingReleased = function (offering) {
-        var _a, _b, _c;
-        if (this.offeringCompleted || !((_a = this.trainingBoxes) === null || _a === void 0 ? void 0 : _a.supportsOffering(offering.sceneRoot)))
+        var _a;
+        if (!offering.isLit || !((_a = this.trainingBoxes) === null || _a === void 0 ? void 0 : _a.supportsOffering(offering.sceneRoot)))
             return;
         this.offeringCompleted = true;
-        (_b = this.pyramidCandle) === null || _b === void 0 ? void 0 : _b.setBrightness(1);
-        (_c = this.pyramidCandle) === null || _c === void 0 ? void 0 : _c.setLit(true);
+        this.updateOfferingProximity(offering);
+        if (this.pyramidCandle && !this.pyramidCandle.isLit)
+            this.pyramidCandle.setLit(true);
     };
     TempleSpace.prototype.testLevelLeaving = function () {
         var _this = this;
