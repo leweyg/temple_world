@@ -26,7 +26,15 @@ assert.equal(map.hologram, null);
 look(38.5);
 assert(map.hologram.visible);
 assert(Math.abs(map.hologramMaterial.uniforms.uHologramOpacity.value - 0.4) < 1e-10);
-assert.deepEqual(map.hologram.position.toArray(), [0, 0, -4]);
+const anchorAtFadeMidpoint = map.hologram.getWorldPosition(new THREE.Vector3());
+assert(anchorAtFadeMidpoint.distanceTo(new THREE.Vector3(0, 4 * Math.SQRT1_2, -4 * Math.SQRT1_2)) < 1e-9);
+look(45);
+assert(map.hologram.getWorldPosition(new THREE.Vector3()).distanceTo(anchorAtFadeMidpoint) < 1e-9,
+    'pitch changes fade without moving the 45-degree map anchor');
+look(33);
+assert(map.hologram.getWorldPosition(new THREE.Vector3()).distanceTo(anchorAtFadeMidpoint) < 1e-9);
+const lowerPitchProjection = anchorAtFadeMidpoint.clone().project(camera);
+assert(lowerPitchProjection.y > 0, 'user can aim below the map center by lowering pitch');
 assert.equal(map.hologramMesh.geometry, map.mesh.geometry, 'reuse terrain geometry');
 assert.equal(map.hologramMaterial.uniforms.displacementTexture.value, map.texture);
 assert.equal(map.mainMaterial.uniforms.uHologram.value, 0, 'solid terrain remains unchanged');
@@ -37,7 +45,7 @@ map.hologramMesh.raycast(new THREE.Raycaster(), hits);
 assert.equal(hits.length, 0);
 assert(map.hologramMaterial.fragmentShader.includes('radius >= uHologramCropRadius || gridShade < 0.1'));
 assert.equal(map.hologramHeading.scale.x, 0.006 * 4, 'terrain zooms fourfold');
-assert.equal(map.hologramMaterial.uniforms.uHologramCropRadius.value, 0.675, 'crop retains original radius');
+assert.equal(map.hologramMaterial.uniforms.uHologramCropRadius.value, 1.35, 'crop uses doubled visible radius');
 assert(map.hologramMaterial.fragmentShader.includes('length(vHologramOffset)'), 'crop uses a 3D sphere');
 for (const yaw of [0, 0.7, Math.PI / 2, Math.PI]) {
     player.x += 2;

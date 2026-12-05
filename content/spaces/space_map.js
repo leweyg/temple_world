@@ -11,8 +11,8 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.hologramDistance = 4;
         this.hologramScale = 0.006;
         this.hologramZoom = 4;
-        // Original map half-width (225 * 0.006 / 2), independent of zoom.
-        this.hologramCropRadius = 0.675;
+        // Twice the original map half-width, independent of zoom.
+        this.hologramCropRadius = 1.35;
         /*
     
         flatScale = 160.0;
@@ -87,7 +87,16 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         if (this.hologram.parent !== camera)
             camera.add(this.hologram);
         this.hologram.visible = true;
-        this.hologram.position.set(0, 0, -this.hologramDistance);
+        // Keep the map at the 45-degree look position so pitch can aim within
+        // it, rather than dragging the map along with the crosshair.
+        var anchorDirection = new THREE.Vector3(forward.x, 0, forward.z);
+        if (anchorDirection.lengthSq() < 1e-8)
+            anchorDirection.set(0, 0, -1);
+        anchorDirection.normalize().multiplyScalar(Math.SQRT1_2);
+        anchorDirection.y = Math.SQRT1_2;
+        var anchorWorld = camera.getWorldPosition(new THREE.Vector3())
+            .addScaledVector(anchorDirection, this.hologramDistance);
+        this.hologram.position.copy(camera.worldToLocal(anchorWorld));
         this.hologramMaterial.uniforms.uHologramOpacity.value = t * t * (3 - 2 * t) * 0.8;
         // Heading-up map, centered on the player rather than on the terrain bounds.
         this.mesh.updateWorldMatrix(true, false);

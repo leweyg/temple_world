@@ -17,8 +17,8 @@ class TempleSpaceMapBuilder {
     hologramDistance = 4;
     hologramScale = 0.006;
     hologramZoom = 4;
-    // Original map half-width (225 * 0.006 / 2), independent of zoom.
-    hologramCropRadius = 0.675;
+    // Twice the original map half-width, independent of zoom.
+    hologramCropRadius = 1.35;
 
     updateHologram(camera: THREE.Camera, playerWorld: THREE.Vector3, templeLines: THREE.LineSegments | null = null) {
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
@@ -63,7 +63,15 @@ class TempleSpaceMapBuilder {
         }
         if (this.hologram.parent !== camera) camera.add(this.hologram);
         this.hologram.visible = true;
-        this.hologram.position.set(0, 0, -this.hologramDistance);
+        // Keep the map at the 45-degree look position so pitch can aim within
+        // it, rather than dragging the map along with the crosshair.
+        const anchorDirection = new THREE.Vector3(forward.x, 0, forward.z);
+        if (anchorDirection.lengthSq() < 1e-8) anchorDirection.set(0, 0, -1);
+        anchorDirection.normalize().multiplyScalar(Math.SQRT1_2);
+        anchorDirection.y = Math.SQRT1_2;
+        const anchorWorld = camera.getWorldPosition(new THREE.Vector3())
+            .addScaledVector(anchorDirection, this.hologramDistance);
+        this.hologram.position.copy(camera.worldToLocal(anchorWorld));
         this.hologramMaterial!.uniforms.uHologramOpacity.value = t * t * (3 - 2 * t) * 0.8;
         // Heading-up map, centered on the player rather than on the terrain bounds.
         this.mesh.updateWorldMatrix(true, false);
