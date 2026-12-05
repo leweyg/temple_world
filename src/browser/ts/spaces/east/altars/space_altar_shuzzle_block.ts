@@ -36,6 +36,9 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     magneticDistanceFalloff: number = 8;
     magneticRemainingDistance: number = 0.5;
     magneticSharpness: number = 36;
+    magneticPulseAmplitude: number = 0.24;
+    magneticPulseFrequency: number = 1.5;
+    private magneticPulseOffset = new THREE.Vector3();
     private magneticTarget = new THREE.Vector3();
     private magneticInverseQuat = new THREE.Quaternion();
     private magneticTargetQuat = new THREE.Quaternion();
@@ -102,6 +105,10 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     }
 
     updateVisualSnapAnimation(time: TempleTime): boolean {
+        // Keep the pulse separate from easing so it cannot accumulate drift or
+        // keep requesting frames just because its target changes over time.
+        this.mesh.position.sub(this.magneticPulseOffset);
+        this.magneticPulseOffset.set(0, 0, 0);
         this.magneticTarget.set(0, 0, 0);
         this.magneticTargetQuat.identity();
         if (this.isHeld) {
@@ -144,6 +151,17 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
             this.mesh.position.copy(this.magneticTarget);
             this.mesh.quaternion.copy(this.magneticTargetQuat);
         }
+        if (this.isHeld) {
+            this.magneticPulseOffset.copy(this.snapPosition).sub(this.sceneRoot.position);
+            this.magneticInverseQuat.copy(this.sceneRoot.quaternion).invert();
+            this.magneticPulseOffset.applyQuaternion(this.magneticInverseQuat)
+                .sub(this.mesh.position).multiplyScalar(this.magneticPulseAmplitude)
+                .clampLength(0, this.gridSnapSize * 0.08)
+                .multiplyScalar(Math.sin(time.timeVirtualCurrent * Math.PI * 2 * this.magneticPulseFrequency));
+            this.mesh.position.add(this.magneticPulseOffset);
+        }
+        // The pulse samples existing virtual time only. Ordinary snap/easing may
+        // request more frames, but the sine animation itself must never do so.
         return this.isVisualSnapAnimating || settling;
     }
 
@@ -174,6 +192,8 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     }
 
     private beginVisualSnapAnimation(startTime: number) {
+        // captureVisualWorldTransform already includes the visible pulse.
+        this.magneticPulseOffset.set(0, 0, 0);
         this.sceneRoot.updateWorldMatrix(true, false);
         this.visualSnapStartPos.copy(this.visualSnapWorldPos);
         this.sceneRoot.worldToLocal(this.visualSnapStartPos);
@@ -187,6 +207,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     }
 
     private resetVisualSnapAnimation() {
+        this.magneticPulseOffset.set(0, 0, 0);
         this.mesh.position.copy(this.visualSnapZeroPos);
         this.mesh.quaternion.identity();
         this.isVisualSnapAnimating = false;

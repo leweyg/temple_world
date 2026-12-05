@@ -275,3 +275,25 @@ assert(Math.abs((1 - nearStart) - (1 - priorAttraction) * 0.5) < 1e-6,
 assert(Math.abs(nearStart - nearEnd) < 1e-6, 'leaving and approaching endpoints have matching attraction');
 assert.equal(magneticPullFraction(11), 0, 'exact snap point remains stable');
 console.log('PASS: center-weighted attraction at both ends of a move');
+// Pulse samples rendered frames, preserves logical cells and does not keep time awake.
+magneticBlock.setPosition(new THREE.Vector3(10.3, 0, 0));
+const pulseLogicalPosition = magneticBlock.snapPosition.clone();
+assert.equal(magneticBlock.updateVisualSnapAnimation({timeVirtualCurrent: 100, dt: 1}), false);
+const baseOffset = magneticBlock.mesh.position.clone();
+assert.equal(magneticBlock.updateVisualSnapAnimation({timeVirtualCurrent: 100 + 1 / 6, dt: 0}), false,
+    'pulse peak alone does not request frames');
+const towards = magneticBlock.mesh.position.clone();
+assert(towards.x < baseOffset.x, 'positive pulse moves toward the snap point');
+assert.equal(magneticBlock.updateVisualSnapAnimation({timeVirtualCurrent: 100 + 1 / 2, dt: 0}), false);
+assert(magneticBlock.mesh.position.x > baseOffset.x, 'negative pulse gently relaxes the attraction');
+magneticBlock.updateVisualSnapAnimation({timeVirtualCurrent: 102, dt: 0});
+assert(magneticBlock.mesh.position.distanceTo(baseOffset) < 1e-6, 'no pulse drift after idle time');
+assert(magneticBlock.snapPosition.equals(pulseLogicalPosition), 'pulse never changes logical occupancy');
+magneticBlock.setPosition(new THREE.Vector3(11, 0, 0));
+magneticBlock.updateVisualSnapAnimation({timeVirtualCurrent: 102 + 1 / 6, dt: 1});
+assert.equal(magneticBlock.mesh.position.length(), 0, 'no pulse displacement at the snap point');
+magneticBlock.doFocusedChanged(false, false);
+magneticBlock.updateVisualSnapAnimation({timeVirtualCurrent: 103, dt: 1});
+magneticBlock.updateVisualSnapAnimation({timeVirtualCurrent: 104, dt: 1});
+assert.equal(magneticBlock.mesh.position.length(), 0, 'released blocks settle without pulsing');
+console.log('PASS: sine attraction pulse, no drift, no idle-frame requests and exact release');

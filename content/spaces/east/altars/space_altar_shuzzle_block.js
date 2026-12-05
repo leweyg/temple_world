@@ -50,6 +50,9 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         _this.magneticDistanceFalloff = 8;
         _this.magneticRemainingDistance = 0.5;
         _this.magneticSharpness = 36;
+        _this.magneticPulseAmplitude = 0.24;
+        _this.magneticPulseFrequency = 1.5;
+        _this.magneticPulseOffset = new THREE.Vector3();
         _this.magneticTarget = new THREE.Vector3();
         _this.magneticInverseQuat = new THREE.Quaternion();
         _this.magneticTargetQuat = new THREE.Quaternion();
@@ -102,6 +105,10 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         this.refreshGridPose();
     };
     SpaceAltarShuzzleBlock.prototype.updateVisualSnapAnimation = function (time) {
+        // Keep the pulse separate from easing so it cannot accumulate drift or
+        // keep requesting frames just because its target changes over time.
+        this.mesh.position.sub(this.magneticPulseOffset);
+        this.magneticPulseOffset.set(0, 0, 0);
         this.magneticTarget.set(0, 0, 0);
         this.magneticTargetQuat.identity();
         if (this.isHeld) {
@@ -144,6 +151,17 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
             this.mesh.position.copy(this.magneticTarget);
             this.mesh.quaternion.copy(this.magneticTargetQuat);
         }
+        if (this.isHeld) {
+            this.magneticPulseOffset.copy(this.snapPosition).sub(this.sceneRoot.position);
+            this.magneticInverseQuat.copy(this.sceneRoot.quaternion).invert();
+            this.magneticPulseOffset.applyQuaternion(this.magneticInverseQuat)
+                .sub(this.mesh.position).multiplyScalar(this.magneticPulseAmplitude)
+                .clampLength(0, this.gridSnapSize * 0.08)
+                .multiplyScalar(Math.sin(time.timeVirtualCurrent * Math.PI * 2 * this.magneticPulseFrequency));
+            this.mesh.position.add(this.magneticPulseOffset);
+        }
+        // The pulse samples existing virtual time only. Ordinary snap/easing may
+        // request more frames, but the sine animation itself must never do so.
         return this.isVisualSnapAnimating || settling;
     };
     SpaceAltarShuzzleBlock.prototype.snapToGrid = function (animate) {
@@ -170,6 +188,8 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         this.mesh.getWorldQuaternion(this.visualSnapWorldQuat);
     };
     SpaceAltarShuzzleBlock.prototype.beginVisualSnapAnimation = function (startTime) {
+        // captureVisualWorldTransform already includes the visible pulse.
+        this.magneticPulseOffset.set(0, 0, 0);
         this.sceneRoot.updateWorldMatrix(true, false);
         this.visualSnapStartPos.copy(this.visualSnapWorldPos);
         this.sceneRoot.worldToLocal(this.visualSnapStartPos);
@@ -182,6 +202,7 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         this.isVisualSnapAnimating = true;
     };
     SpaceAltarShuzzleBlock.prototype.resetVisualSnapAnimation = function () {
+        this.magneticPulseOffset.set(0, 0, 0);
         this.mesh.position.copy(this.visualSnapZeroPos);
         this.mesh.quaternion.identity();
         this.isVisualSnapAnimating = false;
