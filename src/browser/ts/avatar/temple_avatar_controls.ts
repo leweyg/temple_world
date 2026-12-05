@@ -58,11 +58,9 @@ class TempleAvatarControls {
     _isFlyLiftAnimating = false;
 
     // Discrete rotation state
-    _lastRotationDirection : string = "none";
-    _discreteRotationThreshold : number = 0.5;
+    private rotationDragMotion = new WeakMap<ControllerStream, THREE.Vector3>();
+    _rotationPixelsPerSnap = 120;
     _discreteRotationSnapAngle : number = Math.PI / 2; // 90 degrees
-    _accumulatedRotationMotion : number = 0; // Accumulates motion to trigger next rotation
-    _rotationMotionPerSnap : number = 0.5; // Distance needed to trigger another snap
     
     // Smooth held object animation
     _rotationAnimatedObject : THREE.Object3D | null = null;
@@ -106,10 +104,8 @@ class TempleAvatarControls {
             _this.onControllerEvent(c);
         });
 
-        var _this = this;
-        this.avatar.world.time.listenToTime((time) => {
-            _this.onTimeStepped(time);
-        });
+        // TempleAvatar.onTimeStepped owns control updates, before applying its pose.
+        // A second clock listener would apply movement and magnetic easing twice.
     }
 
     updateFlyLiftState() {
@@ -608,106 +604,83 @@ class TempleAvatarControls {
 
 
     onUseControl_RotatingObject(control:ControllerStream, time:TempleTime|null, isAim:boolean) {
-        if (time == null) {
-            
-            // start/stop stuff:
-            if (control.isStart || control.isEnd) {
-                time = this.avatar.world.time;
-                time.requestRealtimeForDuration(ControlSettings.aimAnimDuration);
-
-                const oldHeld = this.avatar.focus.held;
-                if (control.isEnd) {
-                    if (oldHeld) {
-                        if (control.isGestureTap) {
-                            console.log("Dropping object after tap+rotate:")
-                            this.avatar.focus.ensureHeld(null);
-                        }
-                    }
-                    // Reset discrete rotation state when control ends
-                    this._lastRotationDirection = "none";
-                    this._accumulatedRotationMotion = 0;
-                }
+        // Consume pointer motion only on input events, never again on render ticks.
+        if (time !== null) {
+            if (this.avatar.focus.heldScene()) {
+                this.avatar.pose.viewFovScale = isAim ? ControlSettings.aimRotatingScalar : 1.0;
             }
-            
             return;
         }
-
+        if (control.isStart || control.isEnd) {
+            this.rotationDragMotion.delete(control);
+            if (control.isEnd && control.isGestureTap && this.avatar.focus.held) {
+                this.avatar.focus.ensureHeld(null);
+            }
+            return;
+        }
         const held = this.avatar.focus.heldScene();
         if (!held) {
-            console.log("No held scene for rotating.");
+            this.rotationDragMotion.delete(control);
             return;
         }
-
-        this.avatar.pose.viewFovScale = isAim ? ControlSettings.aimRotatingScalar : 1.0;
-
-        // Discrete 90-degree rotation based on stick direction
-        const stickX = control.unitCurrent.x;
-        const stickY = control.unitCurrent.y;
-        const stickMagnitude = Math.sqrt(stickX * stickX + stickY * stickY);
-
-        // Determine current cardinal direction
-        let currentDirection = "none";
-        if (stickMagnitude > this._discreteRotationThreshold) {
-            const absX = Math.abs(stickX);
-            const absY = Math.abs(stickY);
-            
-            if (absX > absY) {
-                currentDirection = stickX > 0 ? "right" : "left";
+        time = this.avatar.world.time;
+        let motion = this.rotationDragMotion.get(control);
+        if (!motion) {
+            motion = new THREE.Vector3();
+            this.rotationDragMotion.set(control, motion);
+        }
+        // Signed distance cancels small reversals instead of counting jitter as travel.
+        motion.add(control.rawDelta);
+        while (Math.max(Math.abs(motion.x), Math.abs(motion.y)) >= this._rotationPixelsPerSnap) {
+            control.isGestureDrag = true;
+            control.isGestureTap = false;
+            const horizontal = Math.abs(motion.x) > Math.abs(motion.y);
+            const distance = horizontal ? motion.x : motion.y;
+            const currentDirection = horizontal
+                ? (distance > 0 ? "right" : "left")
+                : (distance > 0 ? "up" : "down");
+            if (horizontal) {
+                motion.x -= Math.sign(distance) * this._rotationPixelsPerSnap;
+                motion.y = 0;
             } else {
-                currentDirection = stickY > 0 ? "up" : "down";
+                motion.y -= Math.sign(distance) * this._rotationPixelsPerSnap;
+                motion.x = 0;
             }
-        }
+            const tq1 = this._tq1;
+            let rotationAxis = this._tv1;
+            let rotationAngle = this._discreteRotationSnapAngle;
 
-        // Reset accumulation on direction change
-        if (currentDirection !== this._lastRotationDirection) {
-            this._lastRotationDirection = currentDirection;
-            this._accumulatedRotationMotion = 0;
-        }
-
-        // Accumulate motion and apply rotations as threshold is crossed
-        if (currentDirection !== "none") {
-            this._accumulatedRotationMotion += stickMagnitude * time.dt;
-            
-            // Apply rotations while accumulated motion exceeds threshold
-            while (this._accumulatedRotationMotion >= this._rotationMotionPerSnap) {
-                this._accumulatedRotationMotion -= this._rotationMotionPerSnap;
-                
-                const tq1 = this._tq1;
-                let rotationAxis = this._tv1;
-                let rotationAngle = this._discreteRotationSnapAngle;
-
-                // Determine rotation axis based on direction
-                if (currentDirection === "left" || currentDirection === "right") {
-                    // Rotate around Y axis (up/down)
-                    rotationAxis.copy(this._tvUp);
-                    if (currentDirection === "left") {
-                        rotationAngle = -rotationAngle;
-                    }
-                } else {
-                    // Rotate around the camera-relative horizontal axis, snapped onto world X/Z.
-                    this.getFlatViewRightWorld(rotationAxis);
-                    this.snapWorldVectorToCardinalXZ(rotationAxis, rotationAxis);
-                    if (currentDirection === "down") {
-                        rotationAngle = -rotationAngle;
-                    }
+            // Determine rotation axis based on direction
+            if (currentDirection === "left" || currentDirection === "right") {
+                // Rotate around Y axis (up/down)
+                rotationAxis.copy(this._tvUp);
+                if (currentDirection === "left") {
+                    rotationAngle = -rotationAngle;
                 }
+            } else {
+                // Rotate around the camera-relative horizontal axis, snapped onto world X/Z.
+                this.getFlatViewRightWorld(rotationAxis);
+                this.snapWorldVectorToCardinalXZ(rotationAxis, rotationAxis);
+                if (currentDirection === "down") {
+                    rotationAngle = -rotationAngle;
+                }
+            }
 
-                // Create rotation quaternion
-                tq1.setFromAxisAngle(rotationAxis, rotationAngle);
-                
-                if (held) {
-                    const heldField = held.userData?.field;
-                    if (heldField && heldField.isGridSnappable && typeof heldField.applyRotationDelta === 'function') {
-                        const localDeltaQuat = this._tqFacing;
-                        this.computeHeldLocalRotationDeltaFromWorldDelta(held, tq1, localDeltaQuat);
-                        heldField.applyRotationDelta(localDeltaQuat, time.timeVirtualCurrent);
-                        this.ensureVisualSnapFieldTracked(heldField);
-                    } else {
-                        // Convert the camera-relative world rotation into the held object's local space.
-                        const targetLocalQuat = this._tqFacing;
-                        this.computeHeldTargetLocalRotationFromWorldDelta(held, tq1, targetLocalQuat);
-                        this.startHeldObjectRotationAnimation(held, targetLocalQuat, time.timeVirtualCurrent);
-                    }
+            // Create rotation quaternion
+            tq1.setFromAxisAngle(rotationAxis, rotationAngle);
+            
+            if (held) {
+                const heldField = held.userData?.field;
+                if (heldField && heldField.isGridSnappable && typeof heldField.applyRotationDelta === 'function') {
+                    const localDeltaQuat = this._tqFacing;
+                    this.computeHeldLocalRotationDeltaFromWorldDelta(held, tq1, localDeltaQuat);
+                    heldField.applyRotationDelta(localDeltaQuat, time.timeVirtualCurrent);
+                    this.ensureVisualSnapFieldTracked(heldField);
+                } else {
+                    // Convert the camera-relative world rotation into the held object's local space.
+                    const targetLocalQuat = this._tqFacing;
+                    this.computeHeldTargetLocalRotationFromWorldDelta(held, tq1, targetLocalQuat);
+                    this.startHeldObjectRotationAnimation(held, targetLocalQuat, time.timeVirtualCurrent);
                 }
             }
         }

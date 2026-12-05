@@ -64,6 +64,52 @@ function setup() {
     };
 }
 (async () => {
+    // Rotation consumes fresh mouse distance, not elapsed time or a held stick.
+    const rotating = setup();
+    const heldObject = new THREE.Group();
+    let turns = 0;
+    heldObject.userData.field = {isGridSnappable: true,
+        applyRotationDelta() { turns++; }};
+    rotating.connectAvatar(heldObject);
+    delete rotating.avatarControls.onUseControl;
+    rotating.press({button: 0}); rotating.lock(); rotating.press({button: 0});
+    const drag = rotating.input.findStreamById(rotating.input.mouseFocusId);
+    const move = dx => rotating.document.fire('mousemove', {
+        movementX: dx, movementY: 0, clientX: 10, clientY: 20});
+    move(119); assert.equal(turns, 0);
+    move(1); assert.equal(turns, 1);
+    for (let frame = 0; frame < 120; frame++) {
+        rotating.avatarControls.onUseControl_RotatingObject(drag,
+            {dt: 1 / 60, timeVirtualCurrent: frame / 60}, true);
+    }
+    assert.equal(turns, 1, 'stationary hold does not repeat');
+    move(20); move(-20); assert.equal(turns, 1, 'reversals cancel pending travel');
+    move(119); assert.equal(turns, 1);
+    move(1); assert.equal(turns, 2, 'another turn requires another 120 pixels');
+    move(240); assert.equal(turns, 4, 'large event preserves actual travel');
+    move(20);
+    rotating.document.fire('mouseup', {button: 0});
+    rotating.press({button: 0}); move(10);
+    assert.equal(turns, 4, 'new gesture does not inherit leftover motion');
+    move(-130); assert.equal(turns, 5, 'reverse turn requires net distance');
+    console.log('PASS: distance-based rotation, sensitivity, no idle repeats, reversal and gesture reset');
+    const touchRotate = setup();
+    touchRotate.connectAvatar(heldObject);
+    delete touchRotate.avatarControls.onUseControl;
+    const touchEvent = {pointerId: 42, pointerType: 'touch', target: touchRotate.canvas,
+        offsetX: 600, offsetY: 100};
+    const beforeTouch = turns;
+    touchRotate.input.onPointerDown(touchEvent);
+    touchRotate.input.onPointerMove({...touchEvent, offsetX: 719});
+    assert.equal(turns, beforeTouch);
+    touchRotate.input.onPointerMove({...touchEvent, offsetX: 720});
+    assert.equal(turns, beforeTouch + 1);
+    touchRotate.input.onPointerMove({...touchEvent, offsetX: 720});
+    assert.equal(turns, beforeTouch + 1, 'stationary touch does not reapply motion');
+    touchRotate.input.onPointerMove({...touchEvent, offsetX: 840});
+    assert.equal(turns, beforeTouch + 2);
+    touchRotate.input.onPointerUp({...touchEvent, offsetX: 840});
+    console.log('PASS: touch drag requires 120 fresh pixels per turn');
     // No contextmenu is required to exit, even with stale touches or button chords.
     for (const props of [{}, {buttons: 3}, {button: 0, ctrlKey: true}]) {
         const s = setup(); s.menu(); s.lock(); s.input.touchIds.add(7); s.press(props);

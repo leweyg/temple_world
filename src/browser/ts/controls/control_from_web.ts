@@ -147,6 +147,7 @@ class ControlFromWeb {
             const dx = this.isMouseCaptured ? event.movementX : event.clientX - this.mouseFocusPosition.x;
             const dy = this.isMouseCaptured ? event.movementY : event.clientY - this.mouseFocusPosition.y;
             this.mouseFocusPosition.set(event.clientX, event.clientY);
+            focus.rawDelta.set(dx, dy, 0);
             focus.rawLengthPath += Math.hypot(dx, dy);
             focus.isGestureDrag = focus.rawLengthPath > 30;
             if (!this.isMouseCaptured || focus.mode === ControllerMode.RotatingObject) {

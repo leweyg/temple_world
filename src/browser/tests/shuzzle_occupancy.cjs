@@ -163,4 +163,16 @@ assert(controls._activeVisualSnapFields.includes(heldBlock), 'release animation 
 controls.updateVisualSnapAnimations({timeVirtualCurrent: 11.2, dt: 0.2});
 assert.equal(heldBlock.mesh.position.length(), 0, 'released mesh settles exactly on the grid');
 assert(!controls._activeVisualSnapFields.includes(heldBlock), 'finished animation stops requesting frames');
-console.log('Shuzzle occupancy, carry, goal, magnetism and release checks passed');
+// A new turn during easing must preserve the currently visible transform.
+focus.ensureHeld(heldBlock);
+const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+heldBlock.applyRotationDelta(turn, 20);
+heldBlock.updateVisualSnapAnimation({timeVirtualCurrent: 20.05, dt: 0.05});
+const visibleQuat = heldBlock.mesh.getWorldQuaternion(new THREE.Quaternion());
+const visiblePos = heldBlock.mesh.getWorldPosition(new THREE.Vector3());
+heldBlock.applyRotationDelta(turn, 20.05);
+assert(heldBlock.mesh.getWorldQuaternion(new THREE.Quaternion()).angleTo(visibleQuat) < 1e-6);
+assert(heldBlock.mesh.getWorldPosition(new THREE.Vector3()).distanceTo(visiblePos) < 1e-6);
+heldBlock.updateVisualSnapAnimation({timeVirtualCurrent: 20.3, dt: 0.2});
+assert(heldBlock.mesh.quaternion.angleTo(new THREE.Quaternion()) < 1e-6);
+console.log('Shuzzle occupancy, carry, goal, magnetism, release and interrupted rotation checks passed');
