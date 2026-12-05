@@ -25,6 +25,9 @@ var TempleFieldBase = /** @class */ (function (_super) {
         _this.is_focusable = false;
         return _this;
     }
+    // Called when controls directly change an instance transform.
+    TempleFieldBase.prototype.doTransformChanged = function () {
+    };
     TempleFieldBase.prototype.doFocusedChanged = function (isHeld, isCentered) {
     };
     TempleFieldBase.isResTreeField = function (res) {

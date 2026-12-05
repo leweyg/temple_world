@@ -69,8 +69,8 @@ class SpaceAltarShuzzleInstance {
             block.sceneRoot.updateMatrix();
             for (const localCenter of block.voxelCenters) {
                 // Use the logical transform, not the mesh's temporary animation offset.
-                // Controls move in unit steps and rotate in quarter turns. Rounding
-                // removes floating-point drift and keeps outlines on the fixed lattice.
+                // Carrying can move continuously; round each transformed voxel center
+                // to its nearest fixed cell, also removing quarter-turn floating-point drift.
                 const cell = localCenter.clone().applyMatrix4(block.sceneRoot.matrix).round();
                 const key = `${cell.x},${cell.y},${cell.z}`;
                 this.occupiedCells.set(key, cell);

@@ -141,6 +141,7 @@ class TempleAvatarControls {
             this._tv1.set(0, delta, 0);
             this.convertWorldDeltaToHeldParentLocal(held, this._tv1, this._tv3);
             held.position.add(this._tv3);
+            held.userData.field?.doTransformChanged?.();
         }
     }
 
@@ -159,6 +160,7 @@ class TempleAvatarControls {
         if (elapsedTime >= this._rotationAnimDuration) {
             // Animation complete
             held.quaternion.copy(this._targetRotationForHeldObject);
+            held.userData.field?.doTransformChanged?.();
             this._isRotationAnimating = false;
             this._rotationAnimatedObject = null;
         } else {
@@ -169,6 +171,7 @@ class TempleAvatarControls {
             result.copy(this._rotationAnimStartQuat);
             result.slerp(this._targetRotationForHeldObject, smoothT);
             held.quaternion.copy(result);
+            held.userData.field?.doTransformChanged?.();
         }
     }
 
@@ -186,12 +189,14 @@ class TempleAvatarControls {
         const elapsedTime = time.timeVirtualCurrent - this._positionAnimStartTime;
         if (elapsedTime >= this._positionAnimDuration) {
             held.position.copy(this._targetPositionForHeldObject);
+            held.userData.field?.doTransformChanged?.();
             this._isPositionAnimating = false;
             this._positionAnimatedObject = null;
         } else {
             const t = elapsedTime / this._positionAnimDuration;
             const smoothT = t * t * (3.0 - 2.0 * t);
             held.position.lerpVectors(this._positionAnimStartPos, this._targetPositionForHeldObject, smoothT);
+            held.userData.field?.doTransformChanged?.();
         }
     }
 
@@ -492,6 +497,7 @@ class TempleAvatarControls {
                     tv3.applyMatrix4(tm1);
                 }
                 heldScene.position.add(tv3);
+                heldScene.userData.field?.doTransformChanged?.();
             }
             tv2.setY(0);
             if (tv2.lengthSq() > 0.0001) {
@@ -592,6 +598,7 @@ class TempleAvatarControls {
             heldOffset.add(rotateOriginWorld);
             heldScene.parent?.worldToLocal(heldOffset);
             heldScene.position.copy(heldOffset);
+            heldScene.userData.field?.doTransformChanged?.();
         }
     }
 

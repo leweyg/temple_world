@@ -63,4 +63,41 @@ assert.equal(puzzle.occupancyLines.visible, false, 'dropping hides outlines');
 puzzle.blocks[2].doFocusedChanged(true, false);
 assert.equal(puzzle.occupancyLines.geometry.attributes.position.count, 3 * 24,
     'switching held blocks outlines only the new block');
-console.log('Shuzzle occupancy checks passed');
+// Exercise the actual carry controls, which mutate sceneRoot directly.
+context.document = {getElementById() { return null; }};
+for (const file of ['avatar/temple_controls_overlay', 'avatar/temple_avatar_controls']) {
+    const code = fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
+        .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
+    vm.runInContext(code, context);
+}
+context.carried = puzzle.blocks[2].sceneRoot;
+const controls = vm.runInContext(`new TempleAvatarControls({
+    scene: new THREE.Group(),
+    pose: {bodyPos: new THREE.Vector3(), bodyFacing: new THREE.Vector3(),
+        viewFacing: new THREE.Vector3(0, 0, -1), adjustCameraForViewFacing() {}},
+    focus: {heldScene: () => carried},
+    world: {worldScene: new THREE.Scene(), time: {listenToTime() {}}}
+}, {isControllerGroup: true, listenControllerEvent() {}})`, context);
+puzzle.scene.updateWorldMatrix(true, true);
+function checkCarry(action) {
+    const before = keys();
+    const previousGeometry = puzzle.occupancyLines.geometry;
+    action();
+    assert.notDeepEqual(keys(), before, 'carry controls refresh occupied cells');
+    assert.notEqual(puzzle.occupancyLines.geometry, previousGeometry, 'carry controls refresh outlines');
+    const current = keys();
+    puzzle.updateOccupancy();
+    assert.deepEqual(keys(), current, 'stored occupancy already matches current transform');
+}
+checkCarry(() => controls.onUseControl_WalkOrFly(
+    {unitCurrent: new THREE.Vector3(1, 0, 0)}, {dt: 1}, false));
+checkCarry(() => controls.onUseControl_WalkOrFly(
+    {unitCurrent: new THREE.Vector3(0, -1, 0)}, {dt: 1}, true));
+checkCarry(() => controls.onUseControl_LookOrAim(
+    {isRelativeLook: true, rawDelta: {x: 500, y: 0}}, null, false));
+controls._isFlyLiftAnimating = true;
+controls._flyLiftFrom = 0;
+controls._flyLiftTarget = 1;
+controls._flyLiftStartTime = 0;
+checkCarry(() => controls.updateFlyLift({timeVirtualCurrent: 1.5}));
+console.log('Shuzzle occupancy and carry-control checks passed');

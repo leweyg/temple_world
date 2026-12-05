@@ -107,6 +107,7 @@ var TempleAvatarControls = /** @class */ (function () {
         this._isFlyLiftAnimating = true;
     };
     TempleAvatarControls.prototype.updateFlyLift = function (time) {
+        var _a, _b;
         if (!this._isFlyLiftAnimating)
             return;
         var progress = Math.max(0, Math.min(1, (time.timeVirtualCurrent - this._flyLiftStartTime) / ControlSettings.flyLiftDuration));
@@ -123,9 +124,11 @@ var TempleAvatarControls = /** @class */ (function () {
             this._tv1.set(0, delta, 0);
             this.convertWorldDeltaToHeldParentLocal(held, this._tv1, this._tv3);
             held.position.add(this._tv3);
+            (_b = (_a = held.userData.field) === null || _a === void 0 ? void 0 : _a.doTransformChanged) === null || _b === void 0 ? void 0 : _b.call(_a);
         }
     };
     TempleAvatarControls.prototype.updateHeldObjectRotationAnimation = function (time) {
+        var _a, _b, _c, _d;
         if (!this._isRotationAnimating) {
             return;
         }
@@ -138,6 +141,7 @@ var TempleAvatarControls = /** @class */ (function () {
         if (elapsedTime >= this._rotationAnimDuration) {
             // Animation complete
             held.quaternion.copy(this._targetRotationForHeldObject);
+            (_b = (_a = held.userData.field) === null || _a === void 0 ? void 0 : _a.doTransformChanged) === null || _b === void 0 ? void 0 : _b.call(_a);
             this._isRotationAnimating = false;
             this._rotationAnimatedObject = null;
         }
@@ -149,9 +153,11 @@ var TempleAvatarControls = /** @class */ (function () {
             result.copy(this._rotationAnimStartQuat);
             result.slerp(this._targetRotationForHeldObject, smoothT);
             held.quaternion.copy(result);
+            (_d = (_c = held.userData.field) === null || _c === void 0 ? void 0 : _c.doTransformChanged) === null || _d === void 0 ? void 0 : _d.call(_c);
         }
     };
     TempleAvatarControls.prototype.updateHeldObjectPositionAnimation = function (time) {
+        var _a, _b, _c, _d;
         if (!this._isPositionAnimating) {
             return;
         }
@@ -163,6 +169,7 @@ var TempleAvatarControls = /** @class */ (function () {
         var elapsedTime = time.timeVirtualCurrent - this._positionAnimStartTime;
         if (elapsedTime >= this._positionAnimDuration) {
             held.position.copy(this._targetPositionForHeldObject);
+            (_b = (_a = held.userData.field) === null || _a === void 0 ? void 0 : _a.doTransformChanged) === null || _b === void 0 ? void 0 : _b.call(_a);
             this._isPositionAnimating = false;
             this._positionAnimatedObject = null;
         }
@@ -170,6 +177,7 @@ var TempleAvatarControls = /** @class */ (function () {
             var t = elapsedTime / this._positionAnimDuration;
             var smoothT = t * t * (3.0 - 2.0 * t);
             held.position.lerpVectors(this._positionAnimStartPos, this._targetPositionForHeldObject, smoothT);
+            (_d = (_c = held.userData.field) === null || _c === void 0 ? void 0 : _c.doTransformChanged) === null || _d === void 0 ? void 0 : _d.call(_c);
         }
     };
     TempleAvatarControls.prototype.updateVisualSnapAnimations = function (time) {
@@ -428,6 +436,7 @@ var TempleAvatarControls = /** @class */ (function () {
         }
     };
     TempleAvatarControls.prototype.onUseControl_WalkOrFly = function (control, time, isFly) {
+        var _a, _b;
         if (time == null)
             return;
         var tv1 = this._tv1;
@@ -460,6 +469,7 @@ var TempleAvatarControls = /** @class */ (function () {
                     tv3.applyMatrix4(tm1);
                 }
                 heldScene.position.add(tv3);
+                (_b = (_a = heldScene.userData.field) === null || _a === void 0 ? void 0 : _a.doTransformChanged) === null || _b === void 0 ? void 0 : _b.call(_a);
             }
             tv2.setY(0);
             if (tv2.lengthSq() > 0.0001) {
@@ -469,7 +479,7 @@ var TempleAvatarControls = /** @class */ (function () {
         }
     };
     TempleAvatarControls.prototype.onUseControl_LookOrAim = function (control, time, isAim) {
-        var _a, _b;
+        var _a, _b, _c, _d;
         if (time == null && !control.isRelativeLook) {
             // start/stop stuff:
             if (isAim && (control.isStart || control.isEnd)) {
@@ -548,6 +558,7 @@ var TempleAvatarControls = /** @class */ (function () {
             heldOffset.add(rotateOriginWorld);
             (_b = heldScene.parent) === null || _b === void 0 ? void 0 : _b.worldToLocal(heldOffset);
             heldScene.position.copy(heldOffset);
+            (_d = (_c = heldScene.userData.field) === null || _c === void 0 ? void 0 : _c.doTransformChanged) === null || _d === void 0 ? void 0 : _d.call(_c);
         }
     };
     TempleAvatarControls.prototype.onUseControl_RotatingObject = function (control, time, isAim) {

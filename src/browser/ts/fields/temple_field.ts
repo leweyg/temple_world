@@ -12,6 +12,10 @@ class TempleFieldBase extends ResourceTree {
         this.is_focusable = false;
     }
 
+    // Called when controls directly change an instance transform.
+    doTransformChanged() {
+    }
+
     doFocusedChanged(isHeld:boolean, isCentered:boolean) {
     }
 

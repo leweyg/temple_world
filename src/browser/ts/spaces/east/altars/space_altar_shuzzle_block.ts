@@ -201,6 +201,10 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         return mesh;
     }
 
+    override doTransformChanged() {
+        this.onGridChanged?.();
+    }
+
     override doFocusedChanged(isHeld: boolean, isCentered: boolean) {
         this.mesh.material = isHeld ? this.matHeld : (isCentered ? this.matCentered : this.matDefault);
         if (this.isHeld !== isHeld) {

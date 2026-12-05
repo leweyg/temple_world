@@ -182,6 +182,10 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         mesh.userData = mesh.userData || {};
         return mesh;
     };
+    SpaceAltarShuzzleBlock.prototype.doTransformChanged = function () {
+        var _a;
+        (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
+    };
     SpaceAltarShuzzleBlock.prototype.doFocusedChanged = function (isHeld, isCentered) {
         var _a;
         this.mesh.material = isHeld ? this.matHeld : (isCentered ? this.matCentered : this.matDefault);
