@@ -20,6 +20,7 @@ class TempleSpace {
     trainingBoxes: SpaceTrainingBoxes | null = null;
     pyramidCandle: SpaceTrainingCandle | null = null;
     offeringCompleted = false;
+    offeringNearby = false;
 
     constructor(world:TempleWorld) {
         this.world = world;
@@ -39,9 +40,10 @@ class TempleSpace {
             const pyramid = new TempleSpaceKalaChakra(k);
             const candle = new SpaceTrainingCandle(pyramid.scene, resource, world, () => null, {
                 name: 'PyramidFirstFloorCandle', position: pyramid.firstFloorCenter(),
-                scale: 3, flameScale: 3.1, flameCenterHeight: 0.08, lit: true, brightness: this.offeringCompleted ? 1 : 0.5, red: true, movable: false, tall: true,
+                scale: 3, flameScale: 3.1, flameCenterHeight: -0.02, flameLiftFraction: 0.3, lit: true, brightness: this.offeringCompleted ? 1 : 0.5, red: true, movable: false, tall: true,
             });
             this.pyramidCandle = candle;
+            candle.setFlameRaised(this.offeringNearby);
             k.addEventListener('removed', () => candle.disposeOffering());
         }, true);
         this.registerLevelByCallback("TrainingBoxes", k => {
@@ -51,8 +53,8 @@ class TempleSpace {
             const candle = new SpaceTrainingCandle(k, resource, world,
                 () => this.trainingBoxes?.offeringTargetWorld() ?? null);
             candle.onReleased = offering => this.onOfferingReleased(offering);
-            candle.onPlacementChanged = offering => this.trainingBoxes?.updateOfferingHighlight(offering.sceneRoot);
-            k.addEventListener('removed', () => this.trainingBoxes?.updateOfferingHighlight(null));
+            candle.onPlacementChanged = offering => this.updateOfferingProximity(offering.sceneRoot);
+            k.addEventListener('removed', () => this.updateOfferingProximity(null));
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", k => {
             new SpaceEastAltar0(k, this.resources);
@@ -67,6 +69,17 @@ class TempleSpace {
         }
 
         this.lights = new TempleLights(this.scene);
+    }
+
+    updateOfferingProximity(offering: THREE.Object3D | null) {
+        const nearby = this.trainingBoxes?.updateOfferingHighlight(offering) ?? false;
+        const changed = nearby !== this.offeringNearby;
+        this.offeringNearby = nearby;
+        this.pyramidCandle?.setFlameRaised(nearby);
+        if (changed) {
+            // Finish the rise/fall, then keep the settled flame visible for one second.
+            this.world.time.requestRealtimeForDuration((this.pyramidCandle?.flameLiftDuration ?? 1.5) + 1);
+        }
     }
 
     onOfferingReleased(offering: SpaceTrainingCandle) {

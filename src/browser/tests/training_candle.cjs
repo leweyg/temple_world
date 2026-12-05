@@ -23,11 +23,12 @@ for (const file of ['code/resource_tree', 'fields/temple_field', 'spaces/space_t
         .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, ''), context);
 }
 const callbacks = new Set();
+const realtimeRequests = [];
 let redraws = 0;
 context.requestFrame = () => redraws++;
 vm.runInContext('ResourceTree.RequestUpdate = requestFrame', context);
 const world = {isSpawnLoading: true, worldScene: new THREE.Scene(),
-    time: {timeVirtualCurrent: 100, listenToTime(fn) {callbacks.add(fn); return {dispose() {callbacks.delete(fn);}};}},
+    time: {timeVirtualCurrent: 100, requestRealtimeForDuration(seconds) {realtimeRequests.push(seconds);}, listenToTime(fn) {callbacks.add(fn); return {dispose() {callbacks.delete(fn);}};}},
     avatar: {pose: {bodyPos: new THREE.Vector3(spawn.avatarPosition.x, spawn.avatarPosition.y, spawn.avatarPosition.z),
         bodyFacing: new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(0.6))}}};
 const parent = new THREE.Group();
@@ -133,7 +134,7 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     context.pyramidRoot = pyramidRoot;
     context.floorCenter = vm.runInContext('Object.create(TempleSpaceKalaChakra.prototype).firstFloorCenter()', context);
     const large = vm.runInContext(`new SpaceTrainingCandle(pyramidRoot, new ResourceTree(), world, () => null,
-        {name: 'PyramidFirstFloorCandle', position: floorCenter, scale: 3, flameScale: 3.1, flameCenterHeight: 0.08, lit: true, brightness: 0.5, red: true, movable: false, tall: true})`, context);
+        {name: 'PyramidFirstFloorCandle', position: floorCenter, scale: 3, flameScale: 3.1, flameCenterHeight: -0.02, flameLiftFraction: 0.3, lit: true, brightness: 0.5, red: true, movable: false, tall: true})`, context);
     await large.assetsReady;
     imageLoads.shift()();
     step(106);
@@ -156,7 +157,7 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     const flickerAt106 = 0.86 + 0.09 * Math.sin(106 * 17) + 0.05 * Math.sin(106 * 31);
     assert(Math.abs(large.flame.scale.y - 0.44 * flickerAt106 * 3.1) < 1e-10);
     assert(Math.abs(large.flame.scale.x - 0.32 * (0.95 + 0.05 * flickerAt106) * 3.1) < 1e-10);
-    assert.equal(large.flame.position.y, 0.08, 'large flame is centered at the plate surface');
+    assert.equal(large.flame.position.y, -0.02, 'large flame rests slightly below the plate');
     hiddenBody.updateWorldMatrix(true, false);
     const bodyCenter = hiddenBody.getWorldPosition(new THREE.Vector3());
     const bodyRay = new THREE.Raycaster(bodyCenter.clone().add(new THREE.Vector3(0, 0, 3)), new THREE.Vector3(0, 0, -1));
@@ -166,6 +167,8 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     assert(shader.fragmentShader.includes('diffuseColor.bgr'));
     assert.equal(large.light.color.getHex(), 0xff6030);
     const space = vm.runInContext('Object.create(TempleSpace.prototype)', context);
+    space.world = world;
+    space.offeringNearby = false;
     space.trainingBoxes = altar;
     space.pyramidCandle = large;
     space.offeringCompleted = false;
@@ -174,13 +177,19 @@ context.offeringTargetWorld = () => trainingTarget.clone();
         const local = parent.worldToLocal(position.clone());
         candle.sceneRoot.position.copy(local);
     }
-    candle.onPlacementChanged = offering => altar.updateOfferingHighlight(offering.sceneRoot);
+    candle.onPlacementChanged = offering => space.updateOfferingProximity(offering.sceneRoot);
     placeOffering(trainingTarget.clone().add(new THREE.Vector3(0.9, 0.2, 0)));
     candle.doTransformChanged();
     assert.equal(altarMesh.material.emissive.getHex(), 0xffaa33, 'near-edge holder gets closest-point feedback');
+    assert.equal(realtimeRequests.at(-1), 2.5, 'proximity change requests transition plus a one-second hold');
+    const nearRequests = realtimeRequests.length;
+    candle.doTransformChanged();
+    assert.equal(realtimeRequests.length, nearRequests, 'unchanged proximity does not extend realtime');
     placeOffering(trainingTarget.clone().add(new THREE.Vector3(0, 2, 0)));
     candle.doTransformChanged();
     assert.equal(altarMesh.material.emissive.getHex(), 0, 'highlight clears when carried away');
+    assert.equal(realtimeRequests.length, nearRequests + 1, 'leaving also requests time to finish lowering');
+    assert.equal(realtimeRequests.at(-1), 2.5);
     placeOffering(trainingTarget.clone().add(new THREE.Vector3(0, -0.5, 0)));
     candle.doTransformChanged();
     assert.equal(altarMesh.material.emissive.getHex(), 0, 'holder below altar does not highlight');
@@ -212,6 +221,32 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     assert(large.isLit, 'completed offering stays lit after the small candle is removed');
     step(108);
     assert.equal(redraws, afterActivation, 'completion is one-shot and flames do not request animation frames');
+    step(110); // Finish the previous lowering transition before timing a full rise.
+    placeOffering(trainingTarget);
+    candle.doTransformChanged();
+    assert(large.flameRaised);
+    const liftStart = world.time.timeVirtualCurrent;
+    const baseHeight = -0.02;
+    const rise = 0.44 * 3.1 * 0.3;
+    step(liftStart + 0.75);
+    assert(Math.abs(large.flame.position.y - (baseHeight + rise / 2)) < 1e-10,
+        'flame is halfway up after 0.75 seconds');
+    step(liftStart + 1.5);
+    assert(Math.abs(large.flame.position.y - (baseHeight + rise)) < 1e-10,
+        'flame rises by 30% of its nominal height in 1.5 seconds');
+    placeOffering(trainingTarget.clone().add(new THREE.Vector3(4, 0, 0)));
+    candle.doTransformChanged();
+    assert(!large.flameRaised);
+    step(liftStart + 2.25);
+    assert(Math.abs(large.flame.position.y - (baseHeight + rise / 2)) < 1e-10);
+    // Reverse during lowering without discontinuity or restarting on repeated proximity callbacks.
+    placeOffering(trainingTarget);
+    candle.doTransformChanged();
+    step(liftStart + 2.25);
+    assert(Math.abs(large.flame.position.y - (baseHeight + rise / 2)) < 1e-10);
+    step(liftStart + 3.75);
+    assert(Math.abs(large.flame.position.y - (baseHeight + rise)) < 1e-10);
+    assert.equal(redraws, afterActivation, 'height easing does not create an idle animation loop');
     world.worldScene.remove(pyramidRoot);
     assert.equal(large.latestInstance(), null);
     console.log('PASS: supported release lights large red first-floor candle, rejects hovering/edge/tilt, and latches without idle animation');

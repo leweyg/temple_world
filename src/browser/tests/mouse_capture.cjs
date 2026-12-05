@@ -15,7 +15,7 @@ function target() {
 }
 function setup() {
     const label = {textContent: ''};
-    let requests = 0, exits = 0;
+    let requests = 0, exits = 0, inputFrames = 0;
     const document = Object.assign(target(), {
         pointerLockElement: null, getElementById: () => label,
         exitPointerLock() { exits++; },
@@ -35,8 +35,9 @@ function setup() {
             .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
         vm.runInContext(code, context);
     }
-    const input = vm.runInContext('new ControlFromWeb(canvas, new ControllerGroup())', context);
-    return {document, canvas, input, label, window,
+    context.requestInputFrame = () => inputFrames++;
+    const input = vm.runInContext('new ControlFromWeb(canvas, new ControllerGroup(), () => false, requestInputFrame)', context);
+    return {document, canvas, input, label, window, get inputFrames() {return inputFrames;},
         connectAvatar(held = null) {
             context.input = input; context.held = held;
             vm.runInContext(`
@@ -64,6 +65,16 @@ function setup() {
     };
 }
 (async () => {
+    const hoverTime = setup();
+    hoverTime.document.fire('mousemove', {clientX: 25, clientY: 30, movementX: 1, movementY: 0});
+    assert.equal(hoverTime.inputFrames, 1, 'unlocked hover requests one frame');
+    assert.equal(hoverTime.input.controlGroup.getActives().length, 0);
+    assert.equal(hoverTime.requests, 0, 'hover does not request pointer capture');
+    hoverTime.expireTimers();
+    assert.equal(hoverTime.inputFrames, 1, 'hover does not schedule a continuing loop');
+    hoverTime.menu(); hoverTime.lock();
+    hoverTime.document.fire('mousemove', {clientX: 26, clientY: 30, movementX: 1, movementY: 0});
+    assert.equal(hoverTime.inputFrames, 2, 'captured movement requests one input frame too');
     // The entry press drives actual aim/zoom before and after pointer lock.
     const entry = setup(); entry.connectAvatar();
     const entryControls = entry.avatarControls;

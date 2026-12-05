@@ -17,6 +17,7 @@ interface CandleOptions {
     scale?: number;
     flameScale?: number;
     flameCenterHeight?: number;
+    flameLiftFraction?: number;
     lit?: boolean;
     brightness?: number;
     red?: boolean;
@@ -46,6 +47,26 @@ class SpaceTrainingCandle extends TempleFieldBase {
     onPlacementChanged: ((candle: SpaceTrainingCandle) => void) | null = null;
     onReleased: ((candle: SpaceTrainingCandle) => void) | null = null;
     private flameHeight = 0.3;
+    flameRaised = false;
+    private flameLiftFrom = 0;
+    private flameLiftTarget = 0;
+    private flameLiftStarted = 0;
+    flameLiftDuration = 1.5;
+
+    private flameLiftAt(seconds: number): number {
+        const t = THREE.MathUtils.clamp((seconds - this.flameLiftStarted) / this.flameLiftDuration, 0, 1);
+        return THREE.MathUtils.lerp(this.flameLiftFrom, this.flameLiftTarget, t * t * (3 - 2 * t));
+    }
+
+    setFlameRaised(raised: boolean) {
+        if (this.flameRaised === raised) return;
+        const seconds = this.world.time.timeVirtualCurrent;
+        this.flameLiftFrom = this.flameLiftAt(seconds);
+        this.flameLiftTarget = raised ? 1 : 0;
+        this.flameLiftStarted = seconds;
+        this.flameRaised = raised;
+        // Proximity only changes the target; existing game frames advance it.
+    }
     private placed = false;
     private disposed = false;
     private atlas: FlameAtlas | null = null;
@@ -178,7 +199,10 @@ class SpaceTrainingCandle extends TempleFieldBase {
         const flameScale = this.options.flameScale ?? 1;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker) * flameScale, 0.44 * flicker * flameScale, 1);
         // A fixed center can sink large flames into the holder; otherwise anchor the base.
-        this.flame.position.y = this.options.flameCenterHeight ?? (this.flameHeight + 0.22 * flicker * (flameScale - 1));
+        const restingHeight = this.options.flameCenterHeight ?? (this.flameHeight + 0.22 * flicker * (flameScale - 1));
+        // Use nominal flame height so flicker does not shake the elevation target.
+        this.flame.position.y = restingHeight + 0.44 * flameScale
+            * (this.options.flameLiftFraction ?? 0) * this.flameLiftAt(seconds);
         this.light.position.y = this.flame.position.y + 0.05;
         if (this.atlas && this.texture) {
             const duration = this.atlas.durations.reduce((total, value) => total + value, 0);

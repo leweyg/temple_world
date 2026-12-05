@@ -46,10 +46,12 @@ var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
 import * as THREE from 'three';
 import { ControllerStream, ControllerMode } from '../controls/temple_controls.js';
 var ControlFromWeb = /** @class */ (function () {
-    function ControlFromWeb(domElement, controlGroup, tryDropHeldObject) {
+    function ControlFromWeb(domElement, controlGroup, tryDropHeldObject, requestInputFrame) {
         if (tryDropHeldObject === void 0) { tryDropHeldObject = function () { return false; }; }
+        if (requestInputFrame === void 0) { requestInputFrame = function () { }; }
         var _this_1 = this;
         this.tryDropHeldObject = tryDropHeldObject;
+        this.requestInputFrame = requestInputFrame;
         this.unitRadiusPixels = 100.0;
         this.touchIds = new Set();
         this.isTwoTouch = false;
@@ -314,6 +316,9 @@ var ControlFromWeb = /** @class */ (function () {
     };
     ControlFromWeb.prototype.onCapturedMouseMove = function (event) {
         var _a;
+        // Hover is activity too, even without pointer lock or an active gesture.
+        // Request one frame, not a realtime window or another input stream.
+        this.requestInputFrame();
         var focus = this.findStreamById(this.mouseFocusId);
         if (focus) {
             var dx = this.isMouseCaptured ? event.movementX : event.clientX - this.mouseFocusPosition.x;

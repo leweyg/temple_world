@@ -144,6 +144,9 @@ class ControlFromWeb {
     }
 
     onCapturedMouseMove(event:MouseEvent) {
+        // Hover is activity too, even without pointer lock or an active gesture.
+        // Request one frame, not a realtime window or another input stream.
+        this.requestInputFrame();
         const focus = this.findStreamById(this.mouseFocusId);
         if (focus) {
             const dx = this.isMouseCaptured ? event.movementX : event.clientX - this.mouseFocusPosition.x;
@@ -235,7 +238,8 @@ class ControlFromWeb {
     keysDown : {[k:string]:boolean} = {};
 
     constructor(domElement:HTMLElement, controlGroup : ControllerGroup,
-        public tryDropHeldObject:()=>boolean = () => false) {
+        public tryDropHeldObject:()=>boolean = () => false,
+        public requestInputFrame:()=>void = () => {}) {
         this.domElement = domElement;
         this.controlGroup = controlGroup;
         this.domElement.style.touchAction = "none"; // disables default scroll

@@ -86,6 +86,11 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.onPlacementChanged = null;
         _this.onReleased = null;
         _this.flameHeight = 0.3;
+        _this.flameRaised = false;
+        _this.flameLiftFrom = 0;
+        _this.flameLiftTarget = 0;
+        _this.flameLiftStarted = 0;
+        _this.flameLiftDuration = 1.5;
         _this.placed = false;
         _this.disposed = false;
         _this.atlas = null;
@@ -154,6 +159,20 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.assetsReady = _this.loadAtlas().catch(function (error) { return console.error('Could not load offering flame', error); });
         return _this;
     }
+    SpaceTrainingCandle.prototype.flameLiftAt = function (seconds) {
+        var t = THREE.MathUtils.clamp((seconds - this.flameLiftStarted) / this.flameLiftDuration, 0, 1);
+        return THREE.MathUtils.lerp(this.flameLiftFrom, this.flameLiftTarget, t * t * (3 - 2 * t));
+    };
+    SpaceTrainingCandle.prototype.setFlameRaised = function (raised) {
+        if (this.flameRaised === raised)
+            return;
+        var seconds = this.world.time.timeVirtualCurrent;
+        this.flameLiftFrom = this.flameLiftAt(seconds);
+        this.flameLiftTarget = raised ? 1 : 0;
+        this.flameLiftStarted = seconds;
+        this.flameRaised = raised;
+        // Proximity only changes the target; existing game frames advance it.
+    };
     SpaceTrainingCandle.prototype.loadAtlas = function () {
         return __awaiter(this, void 0, void 0, function () {
             var resource, loaded, texture;
@@ -188,7 +207,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         });
     };
     SpaceTrainingCandle.prototype.updateFromTime = function (time) {
-        var _a, _b, _c, _d, _e, _f;
+        var _a, _b, _c, _d, _e, _f, _g;
         if (this.disposed || this.world.isSpawnLoading || !this.world.avatar)
             return;
         if (!this.placed && this.options.position) {
@@ -225,7 +244,10 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         var flameScale = (_e = this.options.flameScale) !== null && _e !== void 0 ? _e : 1;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker) * flameScale, 0.44 * flicker * flameScale, 1);
         // A fixed center can sink large flames into the holder; otherwise anchor the base.
-        this.flame.position.y = (_f = this.options.flameCenterHeight) !== null && _f !== void 0 ? _f : (this.flameHeight + 0.22 * flicker * (flameScale - 1));
+        var restingHeight = (_f = this.options.flameCenterHeight) !== null && _f !== void 0 ? _f : (this.flameHeight + 0.22 * flicker * (flameScale - 1));
+        // Use nominal flame height so flicker does not shake the elevation target.
+        this.flame.position.y = restingHeight + 0.44 * flameScale
+            * ((_g = this.options.flameLiftFraction) !== null && _g !== void 0 ? _g : 0) * this.flameLiftAt(seconds);
         this.light.position.y = this.flame.position.y + 0.05;
         if (this.atlas && this.texture) {
             var duration = this.atlas.durations.reduce(function (total, value) { return total + value; }, 0);
