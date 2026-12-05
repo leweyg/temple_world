@@ -24,9 +24,12 @@ for (const file of ['code/resource_tree', 'fields/temple_field',
 context.level = JSON.parse(fs.readFileSync(path.join(__dirname,
     '../../../content/spaces/east/altars/east_altar_0.json'), 'utf8'));
 const puzzle = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
-assert.deepEqual(puzzle.blocks[0].snapPosition.toArray(), [0, 0, 3]);
+assert.deepEqual(puzzle.blocks[0].snapPosition.toArray(), [1, 0, 3]);
 assert(puzzle.blocks[0].snapQuaternion.angleTo(new THREE.Quaternion().setFromEuler(
     new THREE.Euler(-Math.PI / 2, 0, 0, 'XYZ'))) < 1e-7);
+assert.deepEqual(puzzle.blocks[2].snapPosition.toArray(), [5, -1, 3]);
+assert(puzzle.blocks[2].snapQuaternion.angleTo(new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(Math.PI / 2, 0, Math.PI, 'XYZ'))) < 1e-7);
 // Existing motion checks run without board limits; bounded placement is tested below.
 for (const block of puzzle.blocks) block.isGameBound = false;
 const keys = () => [...puzzle.occupiedCells.keys()].sort();
@@ -35,6 +38,12 @@ assert.equal(puzzle.occupancyLines.visible, false);
 assert.equal(puzzle.occupancyLines.material.depthTest, true);
 assert.equal(puzzle.occupancyLines.parent, puzzle.scene);
 const block = puzzle.blocks[1];
+assert.deepEqual(block.snapPosition.toArray(), [-4, 0, 0]);
+assert(block.snapQuaternion.angleTo(new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(Math.PI / 2, Math.PI / 2, 0, 'XYZ'))) < 1e-7);
+// Give the generic movement checks a fixed pose independent of saved placement.
+block.sceneRoot.quaternion.identity();
+block.setPosition(new THREE.Vector3(-4, 0, 0));
 block.doFocusedChanged(false, true);
 assert.equal(puzzle.occupancyLines.visible, false, 'centering does not show outlines');
 block.doFocusedChanged(true, true);
@@ -69,9 +78,10 @@ for (let i = 0; i < pos.count; i += 24) {
     for (const dimension of size) assert(Math.abs(dimension - 1.1) < 1e-5);
 }
 block.sceneRoot.quaternion.identity();
-block.setPosition(new THREE.Vector3(3, 0, 0));
+const occupiedTarget = puzzle.blocks[2].snapPosition.clone();
+block.setPosition(occupiedTarget);
 assert.equal(puzzle.occupiedCells.size, 12, 'overlap attempts preserve all twelve distinct occupied cells');
-assert(!block.snapPosition.equals(new THREE.Vector3(3, 0, 0)), 'occupied endpoint is rejected');
+assert(!block.snapPosition.equals(occupiedTarget), 'occupied endpoint is rejected');
 block.setPosition(new THREE.Vector3(-4.1, 0, 0));
 block.snapToGrid();
 assert(puzzle.occupiedCells.has('-4,0,0'));

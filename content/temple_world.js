@@ -133,7 +133,7 @@ var TempleWorld = /** @class */ (function () {
         // Update focus tab content if devmenu is open and focus tab is selected
         if (this.avatar.controls.isDevMode && window.currentDevMenuTab === 'focus') {
             var focusDiv = document.getElementById('devmenu-tab-focus');
-            if (focusDiv && !focusDiv.querySelector('.focus-copy-button:hover')
+            if (focusDiv && !focusDiv.querySelector('.focus-copy-button:hover, .focus-state-toggle:active')
                 && !window.focusCopyPressActive) {
                 focusDiv.innerHTML = this.reflector.texter.generateFocusHTML();
                 (_b = (_a = window).refreshFocusCopyFeedback) === null || _b === void 0 ? void 0 : _b.call(_a);

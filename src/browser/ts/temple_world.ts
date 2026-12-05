@@ -115,7 +115,7 @@ class TempleWorld {
         // Update focus tab content if devmenu is open and focus tab is selected
         if (this.avatar.controls.isDevMode && (window as any).currentDevMenuTab === 'focus') {
             const focusDiv = document.getElementById('devmenu-tab-focus');
-            if (focusDiv && !focusDiv.querySelector('.focus-copy-button:hover')
+            if (focusDiv && !focusDiv.querySelector('.focus-copy-button:hover, .focus-state-toggle:active')
                 && !(window as any).focusCopyPressActive) {
                 focusDiv.innerHTML = this.reflector.texter.generateFocusHTML();
                 (window as any).refreshFocusCopyFeedback?.();

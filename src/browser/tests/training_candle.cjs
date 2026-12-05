@@ -118,9 +118,9 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     world.avatar.view = {cameraThree: new THREE.PerspectiveCamera(), latestCenterField: () => null,
         targetContact: {hit_now: false, intersects: []}};
     const texter = vm.runInContext('new TempleReflectionText({world})', context);
-    assert(texter.generateFocusHTML().includes('Extinguish offering'));
+    assert(texter.generateFocusHTML().includes('>on</button>'));
     candle.setLit(false);
-    assert(texter.generateFocusHTML().includes('Light offering'));
+    assert(texter.generateFocusHTML().includes('>off</button>'));
     const centeredObject = {fullPathStr: () => 'other-centered-object'};
     world.avatar.view.latestCenterField = () => centeredObject;
     const separateSections = texter.generateFocusHTML();
@@ -129,7 +129,7 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     world.avatar.view.latestCenterField = () => candle;
     const combinedSection = texter.generateFocusHTML();
     assert(combinedSection.includes('Held / Centered object'));
-    assert.equal((combinedSection.match(/Light offering/g) || []).length, 1);
+    assert.equal((combinedSection.match(/>off<\/button>/g) || []).length, 1);
     world.avatar.view.latestCenterField = () => null;
     // Use the actual altar support check and level completion handler.
     const altarMesh = new THREE.Mesh(new THREE.BoxGeometry(1.61, 0.15, 1.61), new THREE.MeshToonMaterial());

@@ -175,6 +175,25 @@ class TempleReflectionText {
             html += '<div data-copy-section="' + entry.role + '" style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #666;">';
             html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">' + title + copyButton + '</div>';
             html += '<div style="color: #ccc; overflow-wrap: anywhere;">Field: ' + this.describeFocusField(offering) + '</div>';
+            if (offering === focusedField && targetContact.hit_now) {
+                // Pick this field's nearest hit, not an unrelated foreground hit.
+                const hit = targetContact.intersects.find(candidate =>
+                    TempleFieldBase.tryFieldFromObject3D(candidate.object) === focusedField);
+                if (hit) {
+                    const escapeText = (text: string) => text.replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    const instance = ResourceInstance.tryFromObject3D(hit.object);
+                    html += '<div style="color: #ccc; margin-top: 8px;">Hit name: '
+                        + escapeText(hit.object.name || hit.object.type || 'Object') + '</div>';
+                    html += '<div style="color: #ccc;">Hit type: ' + escapeText(hit.object.type) + '</div>';
+                    html += '<div style="color: #ccc;">Hit distance: ' + hit.distance.toFixed(3) + '</div>';
+                    html += '<div style="color: #ccc;">Hit world position: ' + positionText(hit.point) + '</div>';
+                    if (instance) {
+                        html += '<div style="color: #ccc; overflow-wrap: anywhere;">Hit resource: '
+                            + escapeText(instance.res_data.res.fullPathStr()) + '</div>';
+                    }
+                }
+            }
             if (typeof offering?.getLogicalVoxelPose === 'function') {
                 const pose = offering.getLogicalVoxelPose();
                 html += '<div style="color: #ccc; margin-top: 8px;">Shuzzle logical voxel position (puzzle grid): '
@@ -183,9 +202,10 @@ class TempleReflectionText {
                     + ', y ' + degrees(pose.rotation.y) + ', z ' + degrees(pose.rotation.z) + '</div>';
             }
             if (typeof offering?.setLit === 'function') {
-                html += '<div style="color: #ccc;">Flame: ' + (offering.isLit ? 'on' : 'off') + '</div>';
-                html += '<button onclick="window.toggleFocusedFlame(\'' + entry.role + '\')" style="margin-top: 8px;">'
-                    + (offering.isLit ? 'Extinguish offering' : 'Light offering') + '</button>';
+                html += '<div style="color: #ccc;">Flame: <button type="button" class="focus-state-toggle" data-copy-value '
+                    + 'aria-label="Toggle flame" onclick="window.toggleFocusedFlame(\'' + entry.role + '\')" '
+                    + 'style="background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer;">'
+                    + (offering.isLit ? 'on' : 'off') + '</button></div>';
             }
             html += '</div>';
         }

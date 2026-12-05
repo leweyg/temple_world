@@ -66,7 +66,7 @@
 	</style>
 	<body style="background-color: rgb(165, 165, 165);">
 		<div id="info">
-			<span style="color:white"><a href="about.html" style="color:white">Temple World ↗</a> <button type="button" onclick="recenterPlayer()" style="color:white; background:none; border:0; padding:0; font:inherit; cursor:pointer; text-decoration:underline;">[recenter]</button></span>
+			<span style="color:white"><a href="about.html" style="color:white">Temple World ↗</a> <button type="button" onclick="recenterPlayer(); if (event.detail > 0) this.blur();" style="color:white; background:none; border:0; padding:0; font:inherit; cursor:pointer; text-decoration:underline;">[recenter]</button></span>
 			<u onclick="toggleDevMenu()" style="color:white">[~self]</u>
 			<span id="controls-input-status" style="color:white"></span>
 			<span id="main-local-host-menu" style="display: none;">
@@ -238,7 +238,7 @@
 
             // Keep the clicked DOM node alive through pointerup/click, including touch.
             document.addEventListener('pointerdown', event => {
-                if (event.target.closest?.('.focus-copy-button')) window.focusCopyPressActive = true;
+                if (event.target.closest?.('.focus-copy-button, .focus-state-toggle')) window.focusCopyPressActive = true;
             }, true);
             const endCopyPress = () => setTimeout(() => { window.focusCopyPressActive = false; }, 0);
             document.addEventListener('pointerup', endCopyPress, true);
@@ -263,7 +263,7 @@
                 // Read the visible values at click time; exclude controls and their labels.
                 const text = Array.from(section.children).map(row => {
                     const copy = row.cloneNode(true);
-                    copy.querySelectorAll('button, .focus-copy-feedback').forEach(control => control.remove());
+                    copy.querySelectorAll('button:not([data-copy-value]), .focus-copy-feedback').forEach(control => control.remove());
                     return copy.textContent.trim();
                 }).filter(Boolean).join('\n');
                 // Invoke both supported paths inside the user gesture. Waiting
