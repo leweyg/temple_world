@@ -69,7 +69,7 @@ pose.adjustCameraForViewFacing();
 for (let i = 0; i < Math.ceil(pose.cameraClampDuration / time.realDt) + 2; i++) pose.applyToCamera(time);
 const fullOrbit = pose.bodyPos.clone().add(pose.viewOffset)
     .addScaledVector(pose.viewFacing, -pose.viewDistanceAdjusted);
-assert(camera.position.distanceTo(fullOrbit) < 1e-10, 'disabled ceiling allows full orbit height');
+assert(Math.abs(camera.position.y - fullOrbit.y) < 1e-10, 'disabled ceiling allows full orbit height');
 // Re-enabling preserves the 90% ceiling and its framing behavior.
 pose.viewCeilingEnabled = true;
 const ceilingHeight = (pose.viewOffset.y + pose.viewDistanceBase * 0.7) * 0.9;
@@ -94,7 +94,7 @@ pose.applyToCamera(time);
 for (let i = 0; i < Math.ceil(pose.cameraClampDuration / time.realDt) + 2; i++) pose.applyToCamera(time);
 const ordinaryOrbit = pose.bodyPos.clone().add(pose.viewOffset)
     .addScaledVector(pose.viewFacing, -pose.viewDistanceAdjusted);
-assert(camera.position.distanceTo(ordinaryOrbit) < 1e-10);
+assert(Math.abs(camera.position.y - ordinaryOrbit.y) < 1e-10);
 pose.applySpawn(spawn);
 pose.applyToCamera(time);
 assert(Math.abs(camera.position.y - 1.318) < 1e-10, 'ceiling leaves starting view unchanged');
@@ -121,6 +121,30 @@ assert(Math.abs(camera.fov - 24.4) < 1e-10, 'zoom-out does not jump');
 zoomTime.realDt = pose.viewFovDuration;
 pose.applyToCamera(zoomTime);
 assert.equal(camera.fov, 40);
+
+// Turning while collision pans in/out must not slide the head sideways.
+pose.applySpawn(spawn);
+pose.applyToCamera(time);
+camera.updateMatrixWorld(true);
+const referenceScreenX = pose.bodyPos.clone().add(new THREE.Vector3(0, pose.viewUpHeadHeight, 0)).project(camera).x;
+avatar.world = {worldScene: new THREE.Group()};
+avatar.focus = {heldScene: () => null};
+let clearance = 1;
+pose.cameraCollision.sweep = (start, end) => start.clone().lerp(end, clearance);
+for (let frame = 0; frame < 240; frame++) {
+    const yaw = frame * 0.025;
+    const pitch = 0.35 * Math.sin(frame * 0.02);
+    pose.viewFacing.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    pose.bodyPos.x += 0.01;
+    clearance = frame < 120 ? 0.35 : 1;
+    pose.adjustCameraForViewFacing();
+    pose.applyToCamera(time);
+    camera.updateMatrixWorld(true);
+    const screenX = pose.bodyPos.clone().add(new THREE.Vector3(0, pose.viewUpHeadHeight, 0)).project(camera).x;
+    assert(Math.abs(screenX - referenceScreenX) < 1e-9,
+        'head screen X stays fixed while turning, moving and collision panning');
+}
+console.log('PASS: horizontal head framing during simultaneous turns and collision pan transitions');
 
 (async () => {
     // Test resource-driven loading independently from constructing the full world.

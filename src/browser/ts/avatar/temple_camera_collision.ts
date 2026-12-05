@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Camera clearance uses a swept sphere against world-space triangles, including
 // edges/corners. Conservative advancement cannot step through a thin wall.
 class TempleCameraCollision {
-    radius = 0.18;
+    radius = 0.36;
 
     sweep(start: THREE.Vector3, end: THREE.Vector3, scene: THREE.Object3D,
         ignored: THREE.Object3D[] = []): THREE.Vector3 {

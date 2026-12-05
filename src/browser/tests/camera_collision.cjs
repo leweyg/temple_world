@@ -15,10 +15,10 @@ const scene = new THREE.Group();
 const wall = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial());
 wall.position.z = 2;
 scene.add(wall);
-assert(Math.abs(collision.sweep(start, end, scene).z - 1.82) < 0.001, 'sphere stops before thin wall');
+assert(Math.abs(collision.sweep(start, end, scene).z - (2 - collision.radius)) < 0.001, 'sphere stops before thin wall');
 wall.position.x = 2.1; // Center ray misses the edge by 0.1, sphere still touches it.
 const edgeHit = collision.sweep(start, end, scene);
-assert(edgeHit.z < 2 && edgeHit.z > 1.8, 'sphere catches edges that a center ray misses');
+assert(Math.abs(edgeHit.z - (2 - Math.sqrt(collision.radius ** 2 - 0.1 ** 2))) < 0.001, 'sphere catches edges that a center ray misses');
 assert(collision.sweep(start, end, scene, [wall]).equals(end), 'ignored objects do not obstruct');
 wall.userData.cameraCollision = false;
 assert(collision.sweep(start, end, scene).equals(end));
@@ -33,7 +33,7 @@ assert(collision.sweep(start, end, scene).equals(end), 'noncolliding decoration 
 wall.raycast = THREE.Mesh.prototype.raycast;
 wall.position.x = 0;
 scene.position.z = 1;
-assert(Math.abs(collision.sweep(start, end, scene).z - 2.82) < 0.001, 'world transforms are respected');
+assert(Math.abs(collision.sweep(start, end, scene).z - (3 - collision.radius)) < 0.001, 'world transforms are respected');
 
 const pose = vm.runInContext('new TempleAvatarPose({})', context);
 pose.bodyPos.set(0, 0, 0);
@@ -63,3 +63,70 @@ assert.equal(sample('ceiling', 0, 10), 5, 'mid-transition reversal is position-c
 assert.equal(sample('ceiling', pose.cameraClampDuration), 10);
 assert.equal(requests.length, 3);
 console.log('PASS: swept sphere walls/edges/transforms/exclusions and timed clamp easing/reversal');
+
+// Collision damping is wall-time based and preserves velocity on retargeting.
+const springAt = fps => {
+    const state = {value: 1, velocity: 0};
+    for (let i = 0; i < fps * 0.5; i++) {
+        pose.easeCollisionValue(state, 0.3, {...time, realDt: 1 / fps});
+    }
+    return state;
+};
+assert(Math.abs(springAt(30).value - springAt(60).value) < 1e-12);
+const state = {value: 1, velocity: 0};
+pose.easeCollisionValue(state, 0.3, {...time, realDt: 0});
+assert.equal(state.value, 1, 'new obstruction does not instantly push camera in');
+pose.easeCollisionValue(state, 0.3, {...time, realDt: 0.1});
+assert(state.value > 0.3 && state.value < 1);
+const velocity = state.velocity;
+pose.easeCollisionValue(state, 1, {...time, realDt: 0});
+assert.equal(state.velocity, velocity, 'retargeting retains momentum');
+
+const eye = new THREE.PerspectiveCamera(40, 1.6, 0.05, 100);
+const head = new THREE.Vector3(0, pose.viewUpHeadHeight, 0);
+const desiredEye = new THREE.Vector3(0, 2, 7);
+pose.collisionDistance = {value: 1, velocity: 0};
+pose.collisionFraming = {value: 0, velocity: 0};
+const collisionFrame = dt => {
+    eye.position.copy(desiredEye);
+    pose.easeCameraCollision(eye, head, 0.4, Infinity, {...time, realDt: dt});
+};
+collisionFrame(0);
+assert(eye.position.equals(desiredEye), 'head correction also starts without a jump');
+for (let i = 0; i < 120; i++) collisionFrame(1 / 60);
+eye.updateMatrixWorld(true);
+assert(Math.abs(head.clone().project(eye).y - pose.headScreenY) < 1e-9,
+    'settled collision preserves the reference head screen height');
+for (let i = 0; i < 120; i++) {
+    eye.position.copy(desiredEye);
+    pose.easeCameraCollision(eye, head, 1, Infinity, {...time, realDt: 1 / 60});
+}
+assert(eye.position.distanceTo(desiredEye) < 1e-10, 'clearance release restores ordinary orbit');
+console.log('PASS: collision push-in/release damping, frame-rate independence, momentum and head horizon');
+
+// Apply the hard depth plane after lateral/vertical framing, preserving the
+// head projection even when the displayed eye lies off the original sweep.
+eye.position.set(0.7, 1.8, 5);
+eye.updateMatrixWorld(true);
+const headBeforeLimit = head.clone().project(eye);
+const direction = new THREE.Vector3(0, 0, 1);
+const target = head.clone().addScaledVector(direction, 2);
+pose.limitCameraCollisionDepth(eye, head, target, direction);
+assert(Math.abs(eye.position.clone().sub(head).dot(direction) - 2) < 1e-10);
+eye.updateMatrixWorld(true);
+const headAfterLimit = head.clone().project(eye);
+assert(Math.abs(headBeforeLimit.x - headAfterLimit.x) < 1e-10);
+assert(Math.abs(headBeforeLimit.y - headAfterLimit.y) < 1e-10);
+const nearer = head.clone().addScaledVector(direction, 1);
+eye.position.copy(nearer);
+pose.limitCameraCollisionDepth(eye, head, target, direction);
+assert(eye.position.equals(nearer), 'hard cap leaves nearer eased positions unchanged');
+const parent = new THREE.Group();
+parent.position.set(4, 2, -3);
+parent.rotation.y = 0.4;
+parent.add(eye);
+parent.updateMatrixWorld(true);
+eye.position.copy(parent.worldToLocal(head.clone().addScaledVector(direction, 5)));
+pose.limitCameraCollisionDepth(eye, head, target, direction);
+assert(Math.abs(parent.localToWorld(eye.position.clone()).sub(head).dot(direction) - 2) < 1e-10);
+console.log('PASS: final hard collision depth cap, preserved head framing and transformed camera parent');

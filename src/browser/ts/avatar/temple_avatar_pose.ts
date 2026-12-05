@@ -24,6 +24,7 @@ class TempleAvatarPose {
     // Head center is five radii above the base; frame 0.61 radius above its center.
     viewUpHeadHeight = TempleAvatarBody.sphereRadius * (5 + 0.61);
     private headScreenY = -0.6;
+    private headScreenX = 0;
     viewDistanceAdjusted = this.viewDistanceBase;
     viewFovScale = 1.0;
     viewRoll = 0;
@@ -38,6 +39,9 @@ class TempleAvatarPose {
     private cameraClampOffset = new THREE.Vector3();
     private previousCameraOffset: THREE.Vector3 | null = null;
     private cameraCollision = new TempleCameraCollision();
+    cameraCollisionDuration = 0.3;
+    private collisionDistance = {value: 1, velocity: 0};
+    private collisionFraming = {value: 0, velocity: 0};
 
     constructor(public avatar : TempleAvatar) {
         this.viewFacing.normalize();
@@ -74,12 +78,17 @@ class TempleAvatarPose {
             .sub(new THREE.Vector3(cameraPosition.x, cameraPosition.y, cameraPosition.z))
             .applyQuaternion(new THREE.Quaternion().setFromEuler(rotation).invert());
         if (headInCamera.z < -0.001) {
+            const camera = this.avatar.view.cameraThree as THREE.PerspectiveCamera;
+            this.headScreenX = headInCamera.x / (-headInCamera.z
+                * Math.tan(THREE.MathUtils.degToRad(this.viewFovBase / 2)) * camera.aspect);
             this.headScreenY = headInCamera.y / (-headInCamera.z * Math.tan(THREE.MathUtils.degToRad(this.viewFovBase / 2)));
         }
         this.viewFovScale = 1;
         this.cameraClampMode = null;
         this.previousCameraOffset = null;
         this.cameraClampOffset.set(0, 0, 0);
+        this.collisionDistance = {value: 1, velocity: 0};
+        this.collisionFraming = {value: 0, velocity: 0};
     }
 
     applyToAvatarAll(time:TempleTime) {
@@ -157,6 +166,7 @@ class TempleAvatarPose {
         }
         const clampMode = ceilingClamped ? 'ceiling' : this.viewFacing.y > 0 ? 'head' : 'free';
         this.easeClampedCamera(camScene, clampMode, time);
+        let collisionLimit: {origin: THREE.Vector3, target: THREE.Vector3, direction: THREE.Vector3} | null = null;
         const world = this.avatar.world;
         if (world?.worldScene) {
             const origin = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0));
@@ -166,12 +176,73 @@ class TempleAvatarPose {
             const held = this.avatar.focus.heldScene();
             if (held) ignored.push(held);
             const safe = this.cameraCollision.sweep(origin, desired, world.worldScene, ignored);
-            camScene.position.copy(camScene.parent ? camScene.parent.worldToLocal(safe) : safe);
+            collisionLimit = {origin: origin.clone(), target: safe.clone(), direction: desired.clone().sub(origin).normalize()};
+            const distance = origin.distanceTo(desired);
+            const fraction = distance > 1e-6 ? Math.min(1, origin.distanceTo(safe) / distance) : 1;
+            const localOrigin = camScene.parent ? camScene.parent.worldToLocal(origin.clone()) : origin;
+            this.easeCameraCollision(camRaw, localOrigin, fraction, ceilingHeight, time);
+            // Keep the spring at the hard limit too, so clearing an obstacle
+            // starts the outward animation from the displayed depth.
+            if (this.collisionDistance.value > fraction) {
+                this.collisionDistance.value = fraction;
+                this.collisionDistance.velocity = Math.min(0, this.collisionDistance.velocity);
+            }
+        }
+        this.frameHeadHorizontally(camRaw);
+        if (collisionLimit) {
+            this.limitCameraCollisionDepth(camScene, collisionLimit.origin, collisionLimit.target, collisionLimit.direction);
         }
         this.previousCameraOffset = camScene.position.clone().sub(this.bodyPos);
         camRaw.updateProjectionMatrix();
 
         view.postCameraMoved();
+    }
+
+    private limitCameraCollisionDepth(camera: THREE.Object3D, origin: THREE.Vector3,
+        target: THREE.Vector3, direction: THREE.Vector3) {
+        const position = camera.parent ? camera.parent.localToWorld(camera.position.clone()) : camera.position.clone();
+        const offset = position.sub(origin);
+        const depth = offset.dot(direction);
+        const limit = Math.max(0, target.clone().sub(origin).dot(direction));
+        if (depth > limit && depth > 1e-8) {
+            // Scale about the head to preserve its screen X/Y while enforcing
+            // the collision plane after every visual/framing correction.
+            const bounded = offset.multiplyScalar(limit / depth).add(origin);
+            camera.position.copy(camera.parent ? camera.parent.worldToLocal(bounded) : bounded);
+        }
+    }
+
+    // Exact critically damped spring: retain momentum when a collision target
+    // changes, without restarting an ease curve on every pointer event.
+    private easeCollisionValue(state: {value: number, velocity: number}, target: number, time: TempleTime) {
+        const omega = 8 / this.cameraCollisionDuration;
+        const dt = Math.max(0, time.realDt);
+        const offset = state.value - target;
+        const momentum = state.velocity + omega * offset;
+        const decay = Math.exp(-omega * dt);
+        state.value = target + (offset + momentum * dt) * decay;
+        state.velocity = (state.velocity - omega * momentum * dt) * decay;
+        if (Math.abs(state.value - target) < 0.0001 && Math.abs(state.velocity) < 0.001) {
+            state.value = target;
+            state.velocity = 0;
+        } else {
+            time.requestRealtimeForDuration(this.cameraCollisionDuration + 0.1);
+        }
+        return THREE.MathUtils.clamp(state.value, 0, 1);
+    }
+
+    private easeCameraCollision(camera: THREE.PerspectiveCamera, origin: THREE.Vector3,
+        fraction: number, ceilingHeight: number, time: TempleTime) {
+        const distance = this.easeCollisionValue(this.collisionDistance, fraction, time);
+        const framing = this.easeCollisionValue(this.collisionFraming, fraction < 0.9999 ? 1 : 0, time);
+        // Ease the visual response; the final collision-depth cap runs after framing.
+        camera.position.lerpVectors(origin, camera.position.clone(), distance);
+        if (framing > 0) {
+            const unframed = camera.position.clone();
+            this.frameHeadForFov(camera, ceilingHeight);
+            camera.position.lerpVectors(unframed, camera.position.clone(), framing);
+            camera.near = Math.min(camera.near, 0.05);
+        }
     }
 
     private easeClampedCamera(camera: THREE.Object3D, mode: string, time: TempleTime) {
@@ -188,6 +259,20 @@ class TempleAvatarPose {
         }
         const t = Math.min(1, this.cameraClampElapsed / this.cameraClampDuration);
         camera.position.addScaledVector(this.cameraClampOffset, 1 - t * t * (3 - 2 * t));
+    }
+
+    private frameHeadHorizontally(camera: THREE.PerspectiveCamera) {
+        const toHead = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0))
+            .sub(camera.position);
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        const depth = toHead.dot(forward);
+        if (depth <= 1e-6) return;
+        const desiredX = this.headScreenX * depth * camera.aspect
+            * Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
+        // Camera-right translation preserves depth and vertical framing, while
+        // cancelling world-space offset/easing drift during simultaneous turns.
+        camera.position.addScaledVector(right, toHead.dot(right) - desiredX);
     }
 
     private frameHeadForFov(camera: THREE.PerspectiveCamera, ceilingHeight: number) {

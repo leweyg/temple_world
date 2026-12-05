@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // edges/corners. Conservative advancement cannot step through a thin wall.
 var TempleCameraCollision = /** @class */ (function () {
     function TempleCameraCollision() {
-        this.radius = 0.18;
+        this.radius = 0.36;
     }
     TempleCameraCollision.prototype.sweep = function (start, end, scene, ignored) {
         if (ignored === void 0) { ignored = []; }
