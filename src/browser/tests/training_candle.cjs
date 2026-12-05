@@ -18,7 +18,7 @@ class TestTextureLoader {
 }
 const context = vm.createContext({document: {getElementById() {return null;}}, THREE: {...THREE, TextureLoader: TestTextureLoader}, console,
     fetch: async url => {assert(url.endsWith('blue_5_atlas.json')); return {json: async () => atlas};}});
-for (const file of ['code/resource_tree', 'fields/temple_field', 'spaces/space_training_candle', 'reflect/temple_reflection_text', 'avatar/temple_controls_overlay', 'avatar/temple_avatar_controls']) {
+for (const file of ['code/resource_tree', 'fields/temple_field', 'spaces/space_training_candle', 'reflect/temple_reflection_text', 'avatar/temple_controls_overlay', 'avatar/temple_avatar_controls', 'spaces/space_training_boxes', 'spaces/space_kalachakra', 'spaces/temple_space']) {
     vm.runInContext(fs.readFileSync(path.join(base, 'content', file + '.js'), 'utf8')
         .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, ''), context);
 }
@@ -120,6 +120,90 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     assert(texter.generateFocusHTML().includes('Extinguish offering'));
     candle.setLit(false);
     assert(texter.generateFocusHTML().includes('Light offering'));
+    // Use the actual altar support check and level completion handler.
+    const altarMesh = new THREE.Mesh(new THREE.BoxGeometry(1.61, 0.15, 1.61), new THREE.MeshToonMaterial());
+    altarMesh.position.set(3.37, 0, 5.19);
+    world.worldScene.add(altarMesh);
+    const altar = vm.runInContext('Object.create(SpaceTrainingBoxes.prototype)', context);
+    altar.positioned = true;
+    altar.prim = {latestInstance: () => ({asObject3D: () => altarMesh})};
+    const pyramidRoot = new THREE.Group();
+    pyramidRoot.position.z = -26.2725;
+    world.worldScene.add(pyramidRoot);
+    context.pyramidRoot = pyramidRoot;
+    context.floorCenter = vm.runInContext('Object.create(TempleSpaceKalaChakra.prototype).firstFloorCenter()', context);
+    const large = vm.runInContext(`new SpaceTrainingCandle(pyramidRoot, new ResourceTree(), world, () => null,
+        {name: 'PyramidFirstFloorCandle', position: floorCenter, scale: 3, lit: false, red: true, movable: false, tall: true})`, context);
+    await large.assetsReady;
+    imageLoads.shift()();
+    step(106);
+    assert.equal(large.isLit, false);
+    assert.equal(large.flame.visible, false);
+    assert.equal(large.light.visible, false);
+    assert.equal(large.is_focusable, false);
+    assert(large.sceneRoot.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(0, 0.2, -26.2725)) < 1e-10);
+    assert.equal(large.sceneRoot.scale.x, 3);
+    const hiddenBody = large.sceneRoot.getObjectByName('Red candle body');
+    assert(hiddenBody);
+    assert.equal(hiddenBody.visible, false);
+    assert.equal(large.flame.position.y, candle.flame.position.y, 'large fire sits on its holder like the small fire');
+    hiddenBody.updateWorldMatrix(true, false);
+    const bodyCenter = hiddenBody.getWorldPosition(new THREE.Vector3());
+    const bodyRay = new THREE.Raycaster(bodyCenter.clone().add(new THREE.Vector3(0, 0, 3)), new THREE.Vector3(0, 0, -1));
+    assert(bodyRay.intersectObject(hiddenBody).length > 0, 'hidden candle body retains collision');
+    const shader = {fragmentShader: '#include <map_fragment>'};
+    large.flameMaterial.onBeforeCompile(shader);
+    assert(shader.fragmentShader.includes('diffuseColor.bgr'));
+    assert.equal(large.light.color.getHex(), 0xff6030);
+    const space = vm.runInContext('Object.create(TempleSpace.prototype)', context);
+    space.trainingBoxes = altar;
+    space.pyramidCandle = large;
+    space.offeringCompleted = false;
+    candle.onReleased = offering => space.onOfferingReleased(offering);
+    function placeOffering(position) {
+        const local = parent.worldToLocal(position.clone());
+        candle.sceneRoot.position.copy(local);
+    }
+    candle.onPlacementChanged = offering => altar.updateOfferingHighlight(offering.sceneRoot);
+    placeOffering(trainingTarget.clone().add(new THREE.Vector3(0.9, 0.2, 0)));
+    candle.doTransformChanged();
+    assert.equal(altarMesh.material.emissive.getHex(), 0xffaa33, 'near-edge holder gets closest-point feedback');
+    placeOffering(trainingTarget.clone().add(new THREE.Vector3(0, 2, 0)));
+    candle.doTransformChanged();
+    assert.equal(altarMesh.material.emissive.getHex(), 0, 'highlight clears when carried away');
+    placeOffering(trainingTarget.clone().add(new THREE.Vector3(0, -0.5, 0)));
+    candle.doTransformChanged();
+    assert.equal(altarMesh.material.emissive.getHex(), 0, 'holder below altar does not highlight');
+    candle.doFocusedChanged(true, false);
+    placeOffering(trainingTarget.clone().add(new THREE.Vector3(0, 1, 0)));
+    candle.doFocusedChanged(false, false);
+    assert(!large.isLit, 'dropping above the altar is not placement');
+    candle.doFocusedChanged(true, false);
+    placeOffering(trainingTarget.clone().add(new THREE.Vector3(0.7, 0, 0)));
+    candle.doFocusedChanged(false, false);
+    assert(!large.isLit, 'overhanging holder does not activate the altar');
+    candle.doFocusedChanged(true, false);
+    placeOffering(trainingTarget);
+    step(107);
+    assert(!large.isLit, 'passing over altar while held does not activate');
+    candle.sceneRoot.rotation.z = Math.PI / 2;
+    candle.doFocusedChanged(false, false);
+    assert(!large.isLit, 'sideways holder does not count as resting on altar');
+    candle.sceneRoot.rotation.set(0, 0, 0);
+    candle.doFocusedChanged(true, false);
+    candle.doFocusedChanged(false, true);
+    assert(space.offeringCompleted && large.isLit && large.flame.visible && large.light.visible);
+    const afterActivation = redraws;
+    candle.doFocusedChanged(false, false);
+    candle.doFocusedChanged(true, false);
+    placeOffering(trainingTarget.clone().add(new THREE.Vector3(3, 0, 0)));
+    candle.doFocusedChanged(false, false);
+    assert(large.isLit, 'completed offering stays lit after the small candle is removed');
+    step(108);
+    assert.equal(redraws, afterActivation, 'completion is one-shot and flames do not request animation frames');
+    world.worldScene.remove(pyramidRoot);
+    assert.equal(large.latestInstance(), null);
+    console.log('PASS: supported release lights large red first-floor candle, rejects hovering/edge/tilt, and latches without idle animation');
     world.worldScene.remove(parent);
     assert.equal(callbacks.size, 0, 'unloading removes the clock listener');
     assert.equal(candle.sceneRoot.parent, null);

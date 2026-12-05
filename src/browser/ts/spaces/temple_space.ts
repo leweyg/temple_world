@@ -18,6 +18,8 @@ class TempleSpace {
     resources:ResourceTree;
     lights : TempleLights;
     trainingBoxes: SpaceTrainingBoxes | null = null;
+    pyramidCandle: SpaceTrainingCandle | null = null;
+    offeringCompleted = false;
 
     constructor(world:TempleWorld) {
         this.world = world;
@@ -33,15 +35,24 @@ class TempleSpace {
         this.registerLevelByCallback("Map", k => {
             new TempleSpaceMapBuilder(k);
         });
-        this.registerLevelByCallback("KalaChakra", k => {
-            new TempleSpaceKalaChakra(k);
+        this.registerLevelByCallback("KalaChakra", (k, resource) => {
+            const pyramid = new TempleSpaceKalaChakra(k);
+            const candle = new SpaceTrainingCandle(pyramid.scene, resource, world, () => null, {
+                name: 'PyramidFirstFloorCandle', position: pyramid.firstFloorCenter(),
+                scale: 3, lit: this.offeringCompleted, red: true, movable: false, tall: true,
+            });
+            this.pyramidCandle = candle;
+            k.addEventListener('removed', () => candle.disposeOffering());
         }, true);
         this.registerLevelByCallback("TrainingBoxes", k => {
             this.trainingBoxes = new SpaceTrainingBoxes(k, this.resources);
         }, true);
         this.registerLevelByCallback("SpaceTrainingCandle", (k, resource) => {
-            new SpaceTrainingCandle(k, resource, world,
+            const candle = new SpaceTrainingCandle(k, resource, world,
                 () => this.trainingBoxes?.offeringTargetWorld() ?? null);
+            candle.onReleased = offering => this.onOfferingReleased(offering);
+            candle.onPlacementChanged = offering => this.trainingBoxes?.updateOfferingHighlight(offering.sceneRoot);
+            k.addEventListener('removed', () => this.trainingBoxes?.updateOfferingHighlight(null));
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", k => {
             new SpaceEastAltar0(k, this.resources);
@@ -56,6 +67,12 @@ class TempleSpace {
         }
 
         this.lights = new TempleLights(this.scene);
+    }
+
+    onOfferingReleased(offering: SpaceTrainingCandle) {
+        if (this.offeringCompleted || !this.trainingBoxes?.supportsOffering(offering.sceneRoot)) return;
+        this.offeringCompleted = true;
+        this.pyramidCandle?.setLit(true);
     }
 
     testLevelLeaving() {

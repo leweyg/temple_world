@@ -134,6 +134,10 @@ class TempleSpaceKalaChakra {
         this.scene.add(this.lines);
     }
 
+    firstFloorCenter(): THREE.Vector3 {
+        return new THREE.Vector3(0, TEMPLE_BASE_ELEVATION, 0);
+    }
+
     squareCorners(radius: number, height: number): [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3] {
         return [
             new THREE.Vector3(-radius, height, -radius),

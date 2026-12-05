@@ -65,10 +65,13 @@ var TrainingCandleType = /** @class */ (function (_super) {
 }(ResourceType));
 var SpaceTrainingCandle = /** @class */ (function (_super) {
     __extends(SpaceTrainingCandle, _super);
-    function SpaceTrainingCandle(sceneParent, resourceParent, world, offeringTargetWorld) {
-        var _this = _super.call(this, 'SpaceTrainingCandle', resourceParent, new TrainingCandleType()) || this;
+    function SpaceTrainingCandle(sceneParent, resourceParent, world, offeringTargetWorld, options) {
+        if (options === void 0) { options = {}; }
+        var _a, _b, _c, _d, _e;
+        var _this = _super.call(this, (_a = options.name) !== null && _a !== void 0 ? _a : 'SpaceTrainingCandle', resourceParent, new TrainingCandleType()) || this;
         _this.world = world;
         _this.offeringTargetWorld = offeringTargetWorld;
+        _this.options = options;
         _this.sceneRoot = new THREE.Group();
         _this.plateMaterial = new THREE.MeshStandardMaterial({ color: 0xe0c99e, metalness: 0.55, roughness: 0.4 });
         _this.flameMaterial = new THREE.SpriteMaterial({
@@ -78,14 +81,21 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.flame = new THREE.Sprite(_this.flameMaterial);
         _this.light = new THREE.PointLight(0x60bfff, 1.4, 4, 2);
         _this.isLit = true;
+        _this.isHeld = false;
+        _this.onPlacementChanged = null;
+        _this.onReleased = null;
+        _this.flameHeight = 0.3;
         _this.placed = false;
         _this.disposed = false;
         _this.atlas = null;
         _this.texture = null;
         _this.geometries = [];
         resourceParent.resourceAddChild(_this);
-        _this.is_focusable = true;
-        _this.sceneRoot.name = 'SpaceTrainingCandle';
+        _this.is_focusable = options.movable !== false;
+        _this.isLit = (_b = options.lit) !== null && _b !== void 0 ? _b : true;
+        _this.light.visible = _this.isLit;
+        _this.sceneRoot.name = (_c = options.name) !== null && _c !== void 0 ? _c : 'SpaceTrainingCandle';
+        _this.sceneRoot.scale.setScalar((_d = options.scale) !== null && _d !== void 0 ? _d : 1);
         _this.sceneRoot.visible = false; // Wait for the level's spawn pose before showing it.
         sceneParent.add(_this.sceneRoot);
         // A shallow offering plate, wider than the fire and smaller than the training plane.
@@ -98,17 +108,35 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         rim.position.y = 0.09;
         _this.sceneRoot.add(plate, rim);
         _this.geometries.push(plate.geometry, rim.geometry);
-        _this.flame.name = 'Blue offering flame';
-        _this.flame.position.y = 0.3;
+        if (options.tall) {
+            var wax = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.45, 24), new THREE.MeshStandardMaterial({ color: 0xa52c25, roughness: 0.8 }));
+            wax.name = 'Red candle body';
+            wax.visible = false; // Keep mesh raycasting/collision, hide only the rendered body.
+            wax.position.y = 0.305;
+            _this.sceneRoot.add(wax);
+            _this.geometries.push(wax.geometry);
+            // Flame stays at the same holder-relative height as the small offering.
+        }
+        if (options.red) {
+            // Preserve the white-hot core while changing the blue halo to red.
+            _this.flameMaterial.onBeforeCompile = function (shader) {
+                shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = diffuseColor.bgr;');
+            };
+            _this.flameMaterial.customProgramCacheKey = function () { return 'red-offering-flame'; };
+            _this.light.color.setHex(0xff6030);
+        }
+        _this.light.distance *= (_e = options.scale) !== null && _e !== void 0 ? _e : 1;
+        _this.flame.name = options.red ? 'Red offering flame' : 'Blue offering flame';
+        _this.flame.position.y = _this.flameHeight;
         _this.flame.scale.set(0.32, 0.44, 1);
         _this.flame.raycast = function () { };
         _this.flame.visible = false; // Avoid a solid sprite before the texture is available.
-        _this.light.position.y = 0.35;
+        _this.light.position.y = _this.flameHeight + 0.05;
         _this.sceneRoot.add(_this.flame, _this.light);
         var data = new ResourceData(_this.resource_type, { mesh: _this.sceneRoot }, _this);
         var instance = ResourceInstance.fromObject3D(_this.sceneRoot, data);
-        for (var _i = 0, _a = [_this.sceneRoot, plate, rim]; _i < _a.length; _i++) {
-            var object = _a[_i];
+        for (var _i = 0, _f = [_this.sceneRoot, plate, rim]; _i < _f.length; _i++) {
+            var object = _f[_i];
             object.userData.field = _this;
             object.userData.resInstPtr = instance;
         }
@@ -155,9 +183,14 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         });
     };
     SpaceTrainingCandle.prototype.updateFromTime = function (time) {
-        var _a, _b;
+        var _a, _b, _c, _d;
         if (this.disposed || this.world.isSpawnLoading || !this.world.avatar)
             return;
+        if (!this.placed && this.options.position) {
+            this.sceneRoot.position.copy(this.options.position);
+            this.placed = true;
+            this.sceneRoot.visible = true;
+        }
         if (!this.placed) {
             var target = this.offeringTargetWorld();
             if (!target)
@@ -177,11 +210,12 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             this.placed = true;
             this.sceneRoot.visible = true;
         }
+        (_c = this.onPlacementChanged) === null || _c === void 0 ? void 0 : _c.call(this, this);
         if (!this.isLit)
             return;
         var seconds = time.timeVirtualCurrent;
         var flicker = 0.86 + 0.09 * Math.sin(seconds * 17) + 0.05 * Math.sin(seconds * 31);
-        this.light.intensity = 1.4 * flicker;
+        this.light.intensity = 1.4 * flicker * Math.pow((_d = this.options.scale) !== null && _d !== void 0 ? _d : 1, 2);
         this.flameMaterial.opacity = 0.8 + 0.2 * flicker;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker), 0.44 * flicker, 1);
         if (this.atlas && this.texture) {
@@ -203,8 +237,18 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             this.updateFromTime(this.world.time);
         ResourceTree.RequestUpdate(); // User action only, never an animation loop.
     };
+    SpaceTrainingCandle.prototype.doTransformChanged = function () {
+        var _a;
+        (_a = this.onPlacementChanged) === null || _a === void 0 ? void 0 : _a.call(this, this);
+    };
     SpaceTrainingCandle.prototype.doFocusedChanged = function (isHeld, isCentered) {
+        var _a, _b;
+        var released = this.isHeld && !isHeld;
+        this.isHeld = isHeld;
         this.plateMaterial.color.setHex(isHeld ? 0xadccff : isCentered ? 0xb8efad : 0xe0c99e);
+        (_a = this.onPlacementChanged) === null || _a === void 0 ? void 0 : _a.call(this, this);
+        if (released)
+            (_b = this.onReleased) === null || _b === void 0 ? void 0 : _b.call(this, this);
     };
     SpaceTrainingCandle.prototype.disposeOffering = function () {
         var _a;
@@ -214,6 +258,9 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         this.listener.dispose();
         this.sceneRoot.removeFromParent();
         this.geometries.forEach(function (geometry) { return geometry.dispose(); });
+        var wax = this.sceneRoot.getObjectByName('Red candle body');
+        if (wax)
+            wax.material.dispose();
         (_a = this.texture) === null || _a === void 0 ? void 0 : _a.dispose();
         this.flameMaterial.dispose();
         this.plateMaterial.dispose();

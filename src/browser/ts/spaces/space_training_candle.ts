@@ -11,6 +11,16 @@ interface FlameAtlas {
     durations: number[];
 }
 
+interface CandleOptions {
+    name?: string;
+    position?: THREE.Vector3;
+    scale?: number;
+    lit?: boolean;
+    red?: boolean;
+    movable?: boolean;
+    tall?: boolean;
+}
+
 class TrainingCandleType extends ResourceType {
     override isSyncAlloc(): boolean { return true; }
     override releaseResourceInstance(instance: ResourceInstance) {
@@ -28,6 +38,10 @@ class SpaceTrainingCandle extends TempleFieldBase {
     flame = new THREE.Sprite(this.flameMaterial);
     light = new THREE.PointLight(0x60bfff, 1.4, 4, 2);
     isLit = true;
+    isHeld = false;
+    onPlacementChanged: ((candle: SpaceTrainingCandle) => void) | null = null;
+    onReleased: ((candle: SpaceTrainingCandle) => void) | null = null;
+    private flameHeight = 0.3;
     private placed = false;
     private disposed = false;
     private atlas: FlameAtlas | null = null;
@@ -37,11 +51,14 @@ class SpaceTrainingCandle extends TempleFieldBase {
     readonly assetsReady: Promise<void>;
 
     constructor(sceneParent: THREE.Object3D, resourceParent: ResourceTree, private world: TempleWorld,
-        private offeringTargetWorld: () => THREE.Vector3 | null) {
-        super('SpaceTrainingCandle', resourceParent, new TrainingCandleType());
+        private offeringTargetWorld: () => THREE.Vector3 | null, private options: CandleOptions = {}) {
+        super(options.name ?? 'SpaceTrainingCandle', resourceParent, new TrainingCandleType());
         resourceParent.resourceAddChild(this);
-        this.is_focusable = true;
-        this.sceneRoot.name = 'SpaceTrainingCandle';
+        this.is_focusable = options.movable !== false;
+        this.isLit = options.lit ?? true;
+        this.light.visible = this.isLit;
+        this.sceneRoot.name = options.name ?? 'SpaceTrainingCandle';
+        this.sceneRoot.scale.setScalar(options.scale ?? 1);
         this.sceneRoot.visible = false; // Wait for the level's spawn pose before showing it.
         sceneParent.add(this.sceneRoot);
 
@@ -56,12 +73,32 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.sceneRoot.add(plate, rim);
         this.geometries.push(plate.geometry, rim.geometry);
 
-        this.flame.name = 'Blue offering flame';
-        this.flame.position.y = 0.3;
+        if (options.tall) {
+            const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.45, 24),
+                new THREE.MeshStandardMaterial({color: 0xa52c25, roughness: 0.8}));
+            wax.name = 'Red candle body';
+            wax.visible = false; // Keep mesh raycasting/collision, hide only the rendered body.
+            wax.position.y = 0.305;
+            this.sceneRoot.add(wax);
+            this.geometries.push(wax.geometry);
+            // Flame stays at the same holder-relative height as the small offering.
+        }
+        if (options.red) {
+            // Preserve the white-hot core while changing the blue halo to red.
+            this.flameMaterial.onBeforeCompile = shader => {
+                shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+                    '#include <map_fragment>\n diffuseColor.rgb = diffuseColor.bgr;');
+            };
+            this.flameMaterial.customProgramCacheKey = () => 'red-offering-flame';
+            this.light.color.setHex(0xff6030);
+        }
+        this.light.distance *= options.scale ?? 1;
+        this.flame.name = options.red ? 'Red offering flame' : 'Blue offering flame';
+        this.flame.position.y = this.flameHeight;
         this.flame.scale.set(0.32, 0.44, 1);
         this.flame.raycast = () => {};
         this.flame.visible = false; // Avoid a solid sprite before the texture is available.
-        this.light.position.y = 0.35;
+        this.light.position.y = this.flameHeight + 0.05;
         this.sceneRoot.add(this.flame, this.light);
 
         const data = new ResourceData(this.resource_type, {mesh: this.sceneRoot}, this);
@@ -101,6 +138,11 @@ class SpaceTrainingCandle extends TempleFieldBase {
 
     updateFromTime(time: TempleTime) {
         if (this.disposed || this.world.isSpawnLoading || !this.world.avatar) return;
+        if (!this.placed && this.options.position) {
+            this.sceneRoot.position.copy(this.options.position);
+            this.placed = true;
+            this.sceneRoot.visible = true;
+        }
         if (!this.placed) {
             const target = this.offeringTargetWorld();
             if (!target) return; // The training plate may still be loading.
@@ -119,10 +161,11 @@ class SpaceTrainingCandle extends TempleFieldBase {
             this.placed = true;
             this.sceneRoot.visible = true;
         }
+        this.onPlacementChanged?.(this);
         if (!this.isLit) return;
         const seconds = time.timeVirtualCurrent;
         const flicker = 0.86 + 0.09 * Math.sin(seconds * 17) + 0.05 * Math.sin(seconds * 31);
-        this.light.intensity = 1.4 * flicker;
+        this.light.intensity = 1.4 * flicker * Math.pow(this.options.scale ?? 1, 2);
         this.flameMaterial.opacity = 0.8 + 0.2 * flicker;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker), 0.44 * flicker, 1);
         if (this.atlas && this.texture) {
@@ -145,8 +188,16 @@ class SpaceTrainingCandle extends TempleFieldBase {
         ResourceTree.RequestUpdate(); // User action only, never an animation loop.
     }
 
+    override doTransformChanged() {
+        this.onPlacementChanged?.(this);
+    }
+
     override doFocusedChanged(isHeld: boolean, isCentered: boolean) {
+        const released = this.isHeld && !isHeld;
+        this.isHeld = isHeld;
         this.plateMaterial.color.setHex(isHeld ? 0xadccff : isCentered ? 0xb8efad : 0xe0c99e);
+        this.onPlacementChanged?.(this);
+        if (released) this.onReleased?.(this);
     }
 
     disposeOffering() {
@@ -155,6 +206,8 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.listener.dispose();
         this.sceneRoot.removeFromParent();
         this.geometries.forEach(geometry => geometry.dispose());
+        const wax = this.sceneRoot.getObjectByName('Red candle body') as THREE.Mesh | undefined;
+        if (wax) (wax.material as THREE.Material).dispose();
         this.texture?.dispose();
         this.flameMaterial.dispose();
         this.plateMaterial.dispose();

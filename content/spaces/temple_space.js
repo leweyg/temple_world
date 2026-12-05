@@ -11,6 +11,8 @@ var TempleSpace = /** @class */ (function () {
     function TempleSpace(world) {
         var _this_1 = this;
         this.trainingBoxes = null;
+        this.pyramidCandle = null;
+        this.offeringCompleted = false;
         this.world = world;
         this.scene = new THREE.Group();
         this.scene.name = "TempleSpace";
@@ -23,14 +25,23 @@ var TempleSpace = /** @class */ (function () {
         this.registerLevelByCallback("Map", function (k) {
             new TempleSpaceMapBuilder(k);
         });
-        this.registerLevelByCallback("KalaChakra", function (k) {
-            new TempleSpaceKalaChakra(k);
+        this.registerLevelByCallback("KalaChakra", function (k, resource) {
+            var pyramid = new TempleSpaceKalaChakra(k);
+            var candle = new SpaceTrainingCandle(pyramid.scene, resource, world, function () { return null; }, {
+                name: 'PyramidFirstFloorCandle', position: pyramid.firstFloorCenter(),
+                scale: 3, lit: _this_1.offeringCompleted, red: true, movable: false, tall: true,
+            });
+            _this_1.pyramidCandle = candle;
+            k.addEventListener('removed', function () { return candle.disposeOffering(); });
         }, true);
         this.registerLevelByCallback("TrainingBoxes", function (k) {
             _this_1.trainingBoxes = new SpaceTrainingBoxes(k, _this_1.resources);
         }, true);
         this.registerLevelByCallback("SpaceTrainingCandle", function (k, resource) {
-            new SpaceTrainingCandle(k, resource, world, function () { var _a, _b; return (_b = (_a = _this_1.trainingBoxes) === null || _a === void 0 ? void 0 : _a.offeringTargetWorld()) !== null && _b !== void 0 ? _b : null; });
+            var candle = new SpaceTrainingCandle(k, resource, world, function () { var _a, _b; return (_b = (_a = _this_1.trainingBoxes) === null || _a === void 0 ? void 0 : _a.offeringTargetWorld()) !== null && _b !== void 0 ? _b : null; });
+            candle.onReleased = function (offering) { return _this_1.onOfferingReleased(offering); };
+            candle.onPlacementChanged = function (offering) { var _a; return (_a = _this_1.trainingBoxes) === null || _a === void 0 ? void 0 : _a.updateOfferingHighlight(offering.sceneRoot); };
+            k.addEventListener('removed', function () { var _a; return (_a = _this_1.trainingBoxes) === null || _a === void 0 ? void 0 : _a.updateOfferingHighlight(null); });
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", function (k) {
             new SpaceEastAltar0(k, _this_1.resources);
@@ -44,6 +55,13 @@ var TempleSpace = /** @class */ (function () {
         }
         this.lights = new TempleLights(this.scene);
     }
+    TempleSpace.prototype.onOfferingReleased = function (offering) {
+        var _a, _b;
+        if (this.offeringCompleted || !((_a = this.trainingBoxes) === null || _a === void 0 ? void 0 : _a.supportsOffering(offering.sceneRoot)))
+            return;
+        this.offeringCompleted = true;
+        (_b = this.pyramidCandle) === null || _b === void 0 ? void 0 : _b.setLit(true);
+    };
     TempleSpace.prototype.testLevelLeaving = function () {
         var _this = this;
         setTimeout(function () {
