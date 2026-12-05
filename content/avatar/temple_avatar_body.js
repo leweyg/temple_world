@@ -16,7 +16,7 @@ var TempleAvatarBody = /** @class */ (function () {
         this.scene = new THREE.Group();
         this.scene.name = "TempleAvatarBody";
         parentScene.add(this.scene);
-        var radius = 1.0 / 6.0;
+        var radius = TempleAvatarBody.sphereRadius;
         var seg_around = 32;
         var seg_height = 15;
         var geometry = new THREE.SphereGeometry(radius, seg_around, seg_height);
@@ -40,6 +40,7 @@ var TempleAvatarBody = /** @class */ (function () {
             this.hands.push(part);
         }
     }
+    TempleAvatarBody.sphereRadius = 1 / 6;
     return TempleAvatarBody;
 }());
 export { TempleAvatarBody };

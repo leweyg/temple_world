@@ -5,13 +5,13 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const THREE = require('three');
 const context = vm.createContext({THREE, console});
-for (const file of ['avatar/temple_avatar_pose', 'temple_world']) {
+for (const file of ['avatar/temple_avatar_body', 'avatar/temple_avatar_pose', 'temple_world']) {
     const code = fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
         .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
     vm.runInContext(code, context);
 }
 const spawn = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../content/levels/temple.json'), 'utf8')).spawn;
-const camera = new THREE.PerspectiveCamera();
+const camera = new THREE.PerspectiveCamera(40, 1.6, 1, 1000);
 const avatar = {scene: new THREE.Group(), controls: {controlSpace: new THREE.Group(), controlSpaceFly: new THREE.Group()},
     view: {cameraThree: camera, postCameraMoved() {}}};
 context.avatar = avatar;
@@ -33,6 +33,33 @@ assert(pose.bodyPos.equals(before), 'invalid resource leaves the current pose un
 pose.bodyPos.x += 1;
 pose.applyToAvatarAll(time);
 assert(Math.abs(camera.position.x - 1.177) < 1e-10, 'camera still follows normal movement');
+
+const torsoScreenY = () => {
+    camera.updateMatrixWorld(true);
+    return pose.bodyPos.clone().add(new THREE.Vector3(0, 0.5, 0)).project(camera).y;
+};
+const referenceScreenY = torsoScreenY();
+for (const degrees of [15, 25, 35, 44]) {
+    const pitch = THREE.MathUtils.degToRad(degrees);
+    pose.viewFacing.set(0, Math.sin(pitch), -Math.cos(pitch));
+    pose.adjustCameraForViewFacing();
+    for (const scale of [1, 0.805, 0.61, 1]) {
+        pose.viewFovScale = scale;
+        for (let frame = 0; frame < 120; frame++) {
+            pose.applyToCamera(time);
+            assert(Math.abs(torsoScreenY() - referenceScreenY) < 1e-9,
+                'torso screen plane stays fixed through upward angles and animated FOV');
+            assert(camera.position.y >= pose.bodyPos.y + 1 / 3 - 1e-10);
+        }
+    }
+}
+pose.bodyPos.y = 3;
+pose.applyToCamera(time);
+assert(Math.abs(torsoScreenY() - referenceScreenY) < 1e-9, 'framing follows avatar elevation');
+assert(camera.near <= 0.05, 'close upward camera does not clip the torso with a 1m near plane');
+pose.applySpawn(spawn);
+pose.applyToCamera(time);
+assert(Math.abs(camera.position.y - 1.318) < 1e-10, 'saved starting camera remains unchanged at base FOV');
 
 // Focus zoom eases symmetrically and lands exactly at both endpoints.
 camera.fov = 40;

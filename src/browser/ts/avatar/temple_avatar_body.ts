@@ -11,6 +11,7 @@ class TempleAvatarBodyPart {
 }
 
 class TempleAvatarBody {
+    static readonly sphereRadius = 1 / 6;
     scene : THREE.Object3D;
     isAvatarBody = true;
     primary : Array<TempleAvatarBodyPart> = [];
@@ -21,7 +22,7 @@ class TempleAvatarBody {
         this.scene.name = "TempleAvatarBody";
         parentScene.add(this.scene);
 
-        var radius = 1.0/6.0;
+        const radius = TempleAvatarBody.sphereRadius;
         var seg_around = 32;
         var seg_height = 15;
         const geometry = new THREE.SphereGeometry( radius, seg_around, seg_height ); 

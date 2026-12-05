@@ -3,7 +3,7 @@ var TempleTime = /** @class */ (function () {
     function TempleTime(requestRedrawCallback) {
         this.normalUpdateRequested = false;
         this.mouseMovePending = false;
-        this.mouseTailDuration = 0.3;
+        this.mouseTailDuration = 0.6;
         this.mouseTailMaxDelta = 1 / 30;
         this.mouseTailStarted = null;
         this.requestRedrawCallback = requestRedrawCallback;
