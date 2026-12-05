@@ -105,6 +105,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
             const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.45, 24),
                 new THREE.MeshStandardMaterial({color: 0xa52c25, roughness: 0.8}));
             wax.name = 'Red candle body';
+            wax.userData.cameraCollision = true;
             wax.visible = false; // Keep mesh raycasting/collision, hide only the rendered body.
             wax.position.y = 0.305;
             this.sceneRoot.add(wax);

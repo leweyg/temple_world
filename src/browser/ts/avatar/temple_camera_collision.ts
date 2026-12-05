@@ -1,0 +1,66 @@
+import * as THREE from 'three';
+
+// Camera clearance uses a swept sphere against world-space triangles, including
+// edges/corners. Conservative advancement cannot step through a thin wall.
+class TempleCameraCollision {
+    radius = 0.18;
+
+    sweep(start: THREE.Vector3, end: THREE.Vector3, scene: THREE.Object3D,
+        ignored: THREE.Object3D[] = []): THREE.Vector3 {
+        scene.updateWorldMatrix(true, true);
+        const region = new THREE.Box3().setFromPoints([start, end]).expandByScalar(this.radius);
+        const triangles: THREE.Triangle[] = [];
+        const triangleBounds = new THREE.Box3();
+        const visit = (object: THREE.Object3D) => {
+            if (ignored.indexOf(object) >= 0 || object.userData.cameraCollision === false) return;
+            if (!object.visible && object.userData.cameraCollision !== true) return;
+            const mesh = object as THREE.Mesh;
+            if (mesh.isMesh && mesh.raycast === THREE.Mesh.prototype.raycast) {
+                const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                if (materials.some(material => material.colorWrite)) {
+                    const geometry = mesh.geometry;
+                    if (!geometry.boundingBox) geometry.computeBoundingBox();
+                    const bounds = geometry.boundingBox?.clone().applyMatrix4(mesh.matrixWorld);
+                    const positions = geometry.getAttribute('position');
+                    if (bounds?.intersectsBox(region) && positions) {
+                        const indices = geometry.index;
+                        const count = indices ? indices.count : positions.count;
+                        for (let i = 0; i + 2 < count; i += 3) {
+                            const points = [0, 1, 2].map(j => new THREE.Vector3()
+                                .fromBufferAttribute(positions, indices ? indices.getX(i + j) : i + j)
+                                .applyMatrix4(mesh.matrixWorld));
+                            triangleBounds.setFromPoints(points);
+                            if (triangleBounds.intersectsBox(region)) {
+                                triangles.push(new THREE.Triangle(points[0], points[1], points[2]));
+                            }
+                        }
+                    }
+                }
+            }
+            for (const child of object.children) visit(child);
+        };
+        visit(scene);
+        if (!triangles.length) return end.clone();
+        const length = start.distanceTo(end);
+        if (length < 1e-8) return start.clone();
+        const center = start.clone();
+        const closest = new THREE.Vector3();
+        let t = 0;
+        for (let iteration = 0; iteration < 64; iteration++) {
+            center.lerpVectors(start, end, t);
+            let clearance = Infinity;
+            for (const triangle of triangles) {
+                triangle.closestPointToPoint(center, closest);
+                clearance = Math.min(clearance, center.distanceTo(closest) - this.radius);
+            }
+            if (clearance <= 0.0001) return center;
+            // Distance to geometry is 1-Lipschitz, so this step is guaranteed safe.
+            const step = clearance / length;
+            if (t + step >= 1) return end.clone();
+            t += step;
+        }
+        return center; // Conservative fallback for nearly tangent surfaces.
+    }
+}
+
+export { TempleCameraCollision };

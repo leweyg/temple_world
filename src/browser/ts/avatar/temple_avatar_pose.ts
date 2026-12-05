@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { TempleTime } from '../temple_time';
 import { TempleAvatar } from './temple_avatar';
 import { TempleAvatarBody } from './temple_avatar_body.js';
+import { TempleCameraCollision } from './temple_camera_collision.js';
 
 interface AvatarSpawnPose {
     avatarPosition: { x: number; y: number; z: number };
@@ -17,7 +18,9 @@ class TempleAvatarPose {
     viewFacing = new THREE.Vector3(0,-0.25,-1.0);
     viewDistanceBase = 7.0;
     viewMinimumHeight = TempleAvatarBody.sphereRadius * 2;
-    viewCeilingFraction = 0.8;
+    // Optional artificial ceiling; world-geometry collision remains active.
+    viewCeilingEnabled = false;
+    viewCeilingFraction = 0.9;
     // Head center is five radii above the base; frame 0.61 radius above its center.
     viewUpHeadHeight = TempleAvatarBody.sphereRadius * (5 + 0.61);
     private headScreenY = -0.6;
@@ -29,6 +32,12 @@ class TempleAvatarPose {
     private viewFovTarget: number | null = null;
     private viewFovStart = 40;
     private viewFovElapsed = 0;
+    cameraClampDuration = 0.6;
+    private cameraClampMode: string | null = null;
+    private cameraClampElapsed = 0;
+    private cameraClampOffset = new THREE.Vector3();
+    private previousCameraOffset: THREE.Vector3 | null = null;
+    private cameraCollision = new TempleCameraCollision();
 
     constructor(public avatar : TempleAvatar) {
         this.viewFacing.normalize();
@@ -68,6 +77,9 @@ class TempleAvatarPose {
             this.headScreenY = headInCamera.y / (-headInCamera.z * Math.tan(THREE.MathUtils.degToRad(this.viewFovBase / 2)));
         }
         this.viewFovScale = 1;
+        this.cameraClampMode = null;
+        this.previousCameraOffset = null;
+        this.cameraClampOffset.set(0, 0, 0);
     }
 
     applyToAvatarAll(time:TempleTime) {
@@ -113,8 +125,8 @@ class TempleAvatarPose {
         camPos.add(extra);
         // Bound the eye relative to the character, including while elevated.
         // Downward look uses the full orbit radius; controls limit facing Y to 0.7.
-        const ceilingHeight = Math.max(this.viewMinimumHeight,
-            (this.viewOffset.y + this.viewDistanceBase * 0.7) * this.viewCeilingFraction);
+        const ceilingHeight = this.viewCeilingEnabled ? Math.max(this.viewMinimumHeight,
+            (this.viewOffset.y + this.viewDistanceBase * 0.7) * this.viewCeilingFraction) : Infinity;
         const ceilingClamped = camPos.y > this.bodyPos.y + ceilingHeight;
         camPos.y = THREE.MathUtils.clamp(camPos.y,
             this.bodyPos.y + this.viewMinimumHeight, this.bodyPos.y + ceilingHeight);
@@ -143,9 +155,39 @@ class TempleAvatarPose {
             // Upward views can bring the camera closer than the original 1m near plane.
             camRaw.near = Math.min(camRaw.near, 0.05);
         }
+        const clampMode = ceilingClamped ? 'ceiling' : this.viewFacing.y > 0 ? 'head' : 'free';
+        this.easeClampedCamera(camScene, clampMode, time);
+        const world = this.avatar.world;
+        if (world?.worldScene) {
+            const origin = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0));
+            world.worldScene.localToWorld(origin);
+            const desired = camScene.parent ? camScene.parent.localToWorld(camScene.position.clone()) : camScene.position.clone();
+            const ignored = [this.avatar.scene];
+            const held = this.avatar.focus.heldScene();
+            if (held) ignored.push(held);
+            const safe = this.cameraCollision.sweep(origin, desired, world.worldScene, ignored);
+            camScene.position.copy(camScene.parent ? camScene.parent.worldToLocal(safe) : safe);
+        }
+        this.previousCameraOffset = camScene.position.clone().sub(this.bodyPos);
         camRaw.updateProjectionMatrix();
 
         view.postCameraMoved();
+    }
+
+    private easeClampedCamera(camera: THREE.Object3D, mode: string, time: TempleTime) {
+        if (this.cameraClampMode !== mode) {
+            if (this.cameraClampMode !== null && this.previousCameraOffset) {
+                this.cameraClampOffset.copy(this.previousCameraOffset)
+                    .sub(camera.position.clone().sub(this.bodyPos));
+                this.cameraClampElapsed = 0;
+                time.requestRealtimeForDuration(this.cameraClampDuration + 0.1);
+            }
+            this.cameraClampMode = mode;
+        } else {
+            this.cameraClampElapsed += Math.max(0, time.realDt);
+        }
+        const t = Math.min(1, this.cameraClampElapsed / this.cameraClampDuration);
+        camera.position.addScaledVector(this.cameraClampOffset, 1 - t * t * (3 - 2 * t));
     }
 
     private frameHeadForFov(camera: THREE.PerspectiveCamera, ceilingHeight: number) {

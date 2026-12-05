@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TempleAvatarBody } from './temple_avatar_body.js';
+import { TempleCameraCollision } from './temple_camera_collision.js';
 var TempleAvatarPose = /** @class */ (function () {
     function TempleAvatarPose(avatar) {
         this.avatar = avatar;
@@ -9,7 +10,9 @@ var TempleAvatarPose = /** @class */ (function () {
         this.viewFacing = new THREE.Vector3(0, -0.25, -1.0);
         this.viewDistanceBase = 7.0;
         this.viewMinimumHeight = TempleAvatarBody.sphereRadius * 2;
-        this.viewCeilingFraction = 0.8;
+        // Optional artificial ceiling; world-geometry collision remains active.
+        this.viewCeilingEnabled = false;
+        this.viewCeilingFraction = 0.9;
         // Head center is five radii above the base; frame 0.61 radius above its center.
         this.viewUpHeadHeight = TempleAvatarBody.sphereRadius * (5 + 0.61);
         this.headScreenY = -0.6;
@@ -21,6 +24,12 @@ var TempleAvatarPose = /** @class */ (function () {
         this.viewFovTarget = null;
         this.viewFovStart = 40;
         this.viewFovElapsed = 0;
+        this.cameraClampDuration = 0.6;
+        this.cameraClampMode = null;
+        this.cameraClampElapsed = 0;
+        this.cameraClampOffset = new THREE.Vector3();
+        this.previousCameraOffset = null;
+        this.cameraCollision = new TempleCameraCollision();
         this._cv1 = new THREE.Vector3();
         this._tv1 = new THREE.Vector3();
         this._tv2 = new THREE.Vector3();
@@ -63,6 +72,9 @@ var TempleAvatarPose = /** @class */ (function () {
             this.headScreenY = headInCamera.y / (-headInCamera.z * Math.tan(THREE.MathUtils.degToRad(this.viewFovBase / 2)));
         }
         this.viewFovScale = 1;
+        this.cameraClampMode = null;
+        this.previousCameraOffset = null;
+        this.cameraClampOffset.set(0, 0, 0);
     };
     TempleAvatarPose.prototype.applyToAvatarAll = function (time) {
         this.applyToBody(time);
@@ -98,7 +110,7 @@ var TempleAvatarPose = /** @class */ (function () {
         camPos.add(extra);
         // Bound the eye relative to the character, including while elevated.
         // Downward look uses the full orbit radius; controls limit facing Y to 0.7.
-        var ceilingHeight = Math.max(this.viewMinimumHeight, (this.viewOffset.y + this.viewDistanceBase * 0.7) * this.viewCeilingFraction);
+        var ceilingHeight = this.viewCeilingEnabled ? Math.max(this.viewMinimumHeight, (this.viewOffset.y + this.viewDistanceBase * 0.7) * this.viewCeilingFraction) : Infinity;
         var ceilingClamped = camPos.y > this.bodyPos.y + ceilingHeight;
         camPos.y = THREE.MathUtils.clamp(camPos.y, this.bodyPos.y + this.viewMinimumHeight, this.bodyPos.y + ceilingHeight);
         var view = this.avatar.view;
@@ -125,8 +137,39 @@ var TempleAvatarPose = /** @class */ (function () {
             // Upward views can bring the camera closer than the original 1m near plane.
             camRaw.near = Math.min(camRaw.near, 0.05);
         }
+        var clampMode = ceilingClamped ? 'ceiling' : this.viewFacing.y > 0 ? 'head' : 'free';
+        this.easeClampedCamera(camScene, clampMode, time);
+        var world = this.avatar.world;
+        if (world === null || world === void 0 ? void 0 : world.worldScene) {
+            var origin_1 = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0));
+            world.worldScene.localToWorld(origin_1);
+            var desired = camScene.parent ? camScene.parent.localToWorld(camScene.position.clone()) : camScene.position.clone();
+            var ignored = [this.avatar.scene];
+            var held = this.avatar.focus.heldScene();
+            if (held)
+                ignored.push(held);
+            var safe = this.cameraCollision.sweep(origin_1, desired, world.worldScene, ignored);
+            camScene.position.copy(camScene.parent ? camScene.parent.worldToLocal(safe) : safe);
+        }
+        this.previousCameraOffset = camScene.position.clone().sub(this.bodyPos);
         camRaw.updateProjectionMatrix();
         view.postCameraMoved();
+    };
+    TempleAvatarPose.prototype.easeClampedCamera = function (camera, mode, time) {
+        if (this.cameraClampMode !== mode) {
+            if (this.cameraClampMode !== null && this.previousCameraOffset) {
+                this.cameraClampOffset.copy(this.previousCameraOffset)
+                    .sub(camera.position.clone().sub(this.bodyPos));
+                this.cameraClampElapsed = 0;
+                time.requestRealtimeForDuration(this.cameraClampDuration + 0.1);
+            }
+            this.cameraClampMode = mode;
+        }
+        else {
+            this.cameraClampElapsed += Math.max(0, time.realDt);
+        }
+        var t = Math.min(1, this.cameraClampElapsed / this.cameraClampDuration);
+        camera.position.addScaledVector(this.cameraClampOffset, 1 - t * t * (3 - 2 * t));
     };
     TempleAvatarPose.prototype.frameHeadForFov = function (camera, ceilingHeight) {
         var head = this.bodyPos.clone().add(new THREE.Vector3(0, this.viewUpHeadHeight, 0));

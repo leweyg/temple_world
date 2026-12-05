@@ -29,20 +29,20 @@ for (const fps of [30, 60]) {
     while (timers.length) {
         tick(frameDt);
         const elapsed = now - start;
-        const decay = elapsed < 0.3 ? Math.exp(-Math.log(32) * elapsed / 0.3) : 0;
+        const decay = elapsed < 0.6 ? Math.exp(-Math.log(32) * elapsed / 0.6) : 0;
         near(time.dt, Math.min(frameDt, 1 / 30) * decay);
     }
-    assert(now - start >= 0.3 && now - start < 0.3 + frameDt,
-        'tail ends at the first rendered frame at/after 300ms at either frame rate');
+    assert(now - start >= 0.6 && now - start < 0.6 + frameDt,
+        'tail ends at the first rendered frame at/after 600ms at either frame rate');
 }
 // A delayed render cannot enlarge dt or prolong the wall-time tail.
 now += 10;
 time.requestMouseMoveUpdate(); tick(0.05);
 near(time.dt, 1 / 30);
 tick(0.08);
-near(time.dt, (1 / 30) * Math.exp(-Math.log(32) * 0.13 / 0.3));
+near(time.dt, (1 / 30) * Math.exp(-Math.log(32) * 0.13 / 0.6));
 near(time.realDt, 0.08);
-tick(0.2); near(time.dt, 0); assert.equal(timers.length, 0);
+tick(0.5); near(time.dt, 0); assert.equal(timers.length, 0);
 time.requestMouseMoveUpdate(); tick(); tick();
 time.requestMouseMoveUpdate(); tick();
 assert(time.dt > 1 / 60, 'fresh input restarts at full speed');
@@ -56,6 +56,6 @@ time.requestMouseMoveUpdate(); const start = now; tick();
 now += 0.001; timers.shift()(); // Early timer must retry without changing timing mode.
 assert.equal(timers.length, 1);
 tick();
-near(time.dt, time.realDt * Math.exp(-Math.log(32) * (now - start) / 0.3));
+near(time.dt, time.realDt * Math.exp(-Math.log(32) * (now - start) / 0.6));
 drain();
-console.log('PASS: 300ms wall-time tail at 30/60 FPS, bounded render dt, restart, active overrides and finite idle');
+console.log('PASS: 600ms wall-time tail at 30/60 FPS, bounded render dt, restart, active overrides and finite idle');

@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const THREE = require('three');
 const context = vm.createContext({THREE, console});
-for (const file of ['avatar/temple_avatar_body', 'avatar/temple_avatar_pose', 'temple_world']) {
+for (const file of ['avatar/temple_camera_collision', 'avatar/temple_avatar_body', 'avatar/temple_avatar_pose', 'temple_world']) {
     const code = fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
         .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
     vm.runInContext(code, context);
@@ -16,7 +16,8 @@ const avatar = {scene: new THREE.Group(), controls: {controlSpace: new THREE.Gro
     view: {cameraThree: camera, postCameraMoved() {}}};
 context.avatar = avatar;
 const pose = vm.runInContext('new TempleAvatarPose(avatar)', context);
-const time = {realDt: 1 / 60, requestUpdate() {}};
+const animationRequests = [];
+const time = {realDt: 1 / 60, requestUpdate() {}, requestRealtimeForDuration(duration) {animationRequests.push(duration);}};
 pose.applySpawn(spawn);
 for (let frame = 0; frame < 3; frame++) {
     pose.applyToAvatarAll(time);
@@ -45,7 +46,7 @@ for (const degrees of [15, 25, 35, 44]) {
     pose.adjustCameraForViewFacing();
     for (const scale of [1, 0.805, 0.61, 1]) {
         pose.viewFovScale = scale;
-        for (let frame = 0; frame < 120; frame++) {
+        for (let frame = 0; frame < 180; frame++) {
             pose.applyToCamera(time);
             assert(Math.abs(headScreenY() - referenceScreenY) < 1e-9,
                 'head screen plane stays fixed through upward angles and animated FOV');
@@ -61,18 +62,27 @@ pose.applySpawn(spawn);
 pose.applyToCamera(time);
 assert(Math.abs(camera.position.y - 1.318) < 1e-10, 'saved starting camera remains unchanged at base FOV');
 
-// Downward orbit has a ceiling at 80% of its previous maximum height.
-const ceilingHeight = (pose.viewOffset.y + pose.viewDistanceBase * 0.7) * 0.8;
+// Artificial ceiling is disabled by default, retaining the full downward orbit.
+assert.equal(pose.viewCeilingEnabled, false);
+pose.viewFacing.set(0, -0.7, -Math.sqrt(1 - 0.7 * 0.7));
+pose.adjustCameraForViewFacing();
+for (let i = 0; i < Math.ceil(pose.cameraClampDuration / time.realDt) + 2; i++) pose.applyToCamera(time);
+const fullOrbit = pose.bodyPos.clone().add(pose.viewOffset)
+    .addScaledVector(pose.viewFacing, -pose.viewDistanceAdjusted);
+assert(camera.position.distanceTo(fullOrbit) < 1e-10, 'disabled ceiling allows full orbit height');
+// Re-enabling preserves the 90% ceiling and its framing behavior.
+pose.viewCeilingEnabled = true;
+const ceilingHeight = (pose.viewOffset.y + pose.viewDistanceBase * 0.7) * 0.9;
 for (const altitude of [0, 3]) {
     pose.bodyPos.y = altitude;
     pose.viewFacing.set(0, -0.7, -Math.sqrt(1 - 0.7 * 0.7));
     pose.adjustCameraForViewFacing();
     for (const scale of [1, 0.805, 0.61, 1]) {
         pose.viewFovScale = scale;
-        for (let frame = 0; frame < 120; frame++) {
+        for (let frame = 0; frame < 180; frame++) {
             pose.applyToCamera(time);
-            assert(Math.abs(camera.position.y - (altitude + ceilingHeight)) < 1e-10);
-            assert(Math.abs(headScreenY() - referenceScreenY) < 1e-9,
+            assert(frame <= Math.ceil(pose.cameraClampDuration / time.realDt) || Math.abs(camera.position.y - (altitude + ceilingHeight)) < 1e-10);
+            assert(frame <= Math.ceil(pose.cameraClampDuration / time.realDt) || Math.abs(headScreenY() - referenceScreenY) < 1e-9,
                 'ceiling-clamped downward view preserves head screen plane through zoom');
         }
     }
@@ -81,6 +91,7 @@ for (const altitude of [0, 3]) {
 pose.viewFacing.set(0, -0.2, -Math.sqrt(0.96));
 pose.adjustCameraForViewFacing();
 pose.applyToCamera(time);
+for (let i = 0; i < Math.ceil(pose.cameraClampDuration / time.realDt) + 2; i++) pose.applyToCamera(time);
 const ordinaryOrbit = pose.bodyPos.clone().add(pose.viewOffset)
     .addScaledVector(pose.viewFacing, -pose.viewDistanceAdjusted);
 assert(camera.position.distanceTo(ordinaryOrbit) < 1e-10);
@@ -91,7 +102,7 @@ assert(Math.abs(camera.position.y - 1.318) < 1e-10, 'ceiling leaves starting vie
 // Focus zoom eases symmetrically and lands exactly at both endpoints.
 camera.fov = 40;
 pose.viewFovScale = 0.61;
-const zoomTime = {realDt: 0, requestUpdate() {}};
+const zoomTime = {realDt: 0, requestUpdate() {}, requestRealtimeForDuration() {}};
 pose.applyToCamera(zoomTime);
 assert.equal(camera.fov, 40, 'changing zoom targets starts from the current FOV');
 zoomTime.realDt = pose.viewFovDuration / 4;
