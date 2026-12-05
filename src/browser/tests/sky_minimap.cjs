@@ -43,7 +43,7 @@ assert.equal(map.hologram.userData.cameraCollision, false);
 const hits = [];
 map.hologramMesh.raycast(new THREE.Raycaster(), hits);
 assert.equal(hits.length, 0);
-assert(map.hologramMaterial.fragmentShader.includes('radius >= uHologramCropRadius || gridShade < 0.1'));
+assert(map.hologramMaterial.fragmentShader.includes('radius >= uHologramCropRadius) || gridShade < 0.1'));
 assert.equal(map.hologramHeading.scale.x, 0.006 * 4, 'terrain zooms fourfold');
 assert.equal(map.hologramMaterial.uniforms.uHologramCropRadius.value, 1.35, 'crop uses doubled visible radius');
 assert(map.hologramMaterial.fragmentShader.includes('length(vHologramOffset)'), 'crop uses a 3D sphere');
@@ -114,6 +114,40 @@ assert.deepEqual(animationRequests, [0.6, 0.6]);
 look(20);
 assert.equal(map.hologram.visible, false, 'hidden hologram submits no draw calls');
 look(45);
+const floorLayout = {center: new THREE.Vector3(0, 0.2, 0),
+    position: new THREE.Vector3(0, 4, 0), radius: 3.4545};
+map.updateFloorHologram(templeParent, templeLines, floorLayout);
+templeParent.updateMatrixWorld(true);
+assert.equal(map.floorHologram.parent, templeParent);
+assert(map.floorHologram.position.equals(floorLayout.position));
+assert.equal(map.floorMaterial.uniforms.uHologramCropRadius.value, 0, 'floor map is uncropped');
+assert.equal(map.floorMaterial.depthTest, true, 'world geometry can occlude floor hologram');
+assert.equal(map.floorHologram.userData.cameraCollision, false);
+assert.equal(map.floorTerrain.geometry, map.mesh.geometry);
+assert.equal(map.floorTemple.geometry, templeLines.geometry);
+const floorMapCenter = map.floorTemple.localToWorld(floorLayout.center.clone());
+assert(floorMapCenter.distanceTo(templeParent.localToWorld(floorLayout.position.clone())) < 1e-8,
+    'pyramid center stays directly above fire even with transformed temple');
+let visibleRadius = 0;
+const terrainBounds = map.mesh.geometry.boundingBox;
+for (const x of [terrainBounds.min.x, terrainBounds.max.x]) {
+    for (const z of [terrainBounds.min.z, terrainBounds.max.z]) {
+        const corner = templeParent.worldToLocal(map.floorTerrain.localToWorld(new THREE.Vector3(x, 0, z)));
+        visibleRadius = Math.max(visibleRadius, Math.hypot(corner.x, corner.z));
+    }
+}
+assert(Math.abs(visibleRadius - floorLayout.radius) < 1e-8, 'full terrain fits the roof opening radius');
+map.hologramEnabled = false;
+map.updateFloorHologram(templeParent, templeLines, floorLayout);
+assert(map.floorHologram.visible, 'floor map does not depend on sky toggle');
+const floorHits = [];
+map.floorTerrain.raycast(new THREE.Raycaster(), floorHits);
+map.floorTemple.raycast(new THREE.Raycaster(), floorHits);
+assert.equal(floorHits.length, 0);
+map.updateFloorHologram(null, null);
+assert.equal(map.floorHologram.visible, false);
+map.updateFloorHologram(templeParent, templeLines, floorLayout);
 parent.dispatchEvent({type: 'removed'});
 assert.equal(camera.children.length, 0, 'unloading terrain removes minimap');
+assert.equal(map.floorHologram, null, 'unloading terrain removes floor hologram');
 console.log('PASS: sky minimap pitch fade, lazy creation, player centering, heading, collision exclusion and unload');

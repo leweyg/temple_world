@@ -134,6 +134,14 @@ class TempleSpaceKalaChakra {
         this.scene.add(this.lines);
     }
 
+    firstFloorMapLayout() {
+        return {
+            center: this.firstFloorCenter(),
+            position: new THREE.Vector3(0, TEMPLE_BASE_ELEVATION + TEMPLE_FLOOR_FRACTIONS[1] * TEMPLE_HEIGHT + 1.25, 0),
+            radius: TEMPLE_BASE_WIDTH * (1 - TEMPLE_FLOOR_FRACTIONS[4])
+        };
+    }
+
     firstFloorCenter(): THREE.Vector3 {
         return new THREE.Vector3(0, TEMPLE_BASE_ELEVATION, 0);
     }

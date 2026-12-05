@@ -133,6 +133,13 @@ var TempleSpaceKalaChakra = /** @class */ (function () {
         this.lines.renderOrder = 1;
         this.scene.add(this.lines);
     }
+    TempleSpaceKalaChakra.prototype.firstFloorMapLayout = function () {
+        return {
+            center: this.firstFloorCenter(),
+            position: new THREE.Vector3(0, TEMPLE_BASE_ELEVATION + TEMPLE_FLOOR_FRACTIONS[1] * TEMPLE_HEIGHT + 1.25, 0),
+            radius: TEMPLE_BASE_WIDTH * (1 - TEMPLE_FLOOR_FRACTIONS[4])
+        };
+    };
     TempleSpaceKalaChakra.prototype.firstFloorCenter = function () {
         return new THREE.Vector3(0, TEMPLE_BASE_ELEVATION, 0);
     };

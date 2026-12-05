@@ -27,6 +27,9 @@ class TempleAvatarView {
         const world = this.avatar.world;
         world.space?.terrainMap?.updateHologram(this.cameraThree,
             this.avatar.scene.getWorldPosition(new THREE.Vector3()), world.space.temple?.lines ?? null, world.time);
+        const temple = world.space?.temple;
+        world.space?.terrainMap?.updateFloorHologram(temple?.scene ?? null, temple?.lines ?? null,
+            temple?.firstFloorMapLayout());
         const origin = this.cameraThree.position;
 
         this.forwardWorld.copy(this.forwardLocal);

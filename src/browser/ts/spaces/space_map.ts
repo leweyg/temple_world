@@ -15,6 +15,11 @@ class TempleSpaceMapBuilder {
     private hologramMaterial: THREE.ShaderMaterial | null = null;
     private hologramTemple: THREE.LineSegments | null = null;
     private hologramTempleMaterial: THREE.ShaderMaterial | null = null;
+    private floorHologram: THREE.Group | null = null;
+    private floorTerrain: THREE.Mesh | null = null;
+    private floorTemple: THREE.LineSegments | null = null;
+    private floorMaterial: THREE.ShaderMaterial | null = null;
+    private floorLineMaterial: THREE.LineBasicMaterial | null = null;
     hologramDistance = 4;
     hologramScale = 0.006;
     hologramZoom = 4;
@@ -119,6 +124,72 @@ class TempleSpaceMapBuilder {
         this.mesh.getWorldQuaternion(terrainRotation);
         this.hologramHeading!.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading).multiply(terrainRotation);
         this.updateTempleHologram(templeLines);
+    }
+
+    updateFloorHologram(temple: THREE.Object3D | null, source: THREE.LineSegments | null,
+        layout?: {center: THREE.Vector3, position: THREE.Vector3, radius: number}) {
+        if (!temple || !source || !layout) {
+            if (this.floorHologram) this.floorHologram.visible = false;
+            return;
+        }
+        if (!this.floorHologram) {
+            this.floorHologram = new THREE.Group();
+            this.floorHologram.name = 'First floor terrain hologram';
+            this.floorHologram.userData.cameraCollision = false;
+            this.floorMaterial = (this.mainMaterial as THREE.ShaderMaterial).clone();
+            this.floorMaterial.uniforms.displacementTexture.value = this.texture;
+            this.floorMaterial.uniforms.uHologram.value = 1;
+            this.floorMaterial.uniforms.uHologramOpacity.value = 0.65;
+            this.floorMaterial.uniforms.uHologramCropRadius.value = 0; // Uncropped display.
+            this.floorMaterial.transparent = true;
+            this.floorMaterial.depthWrite = false;
+            this.floorMaterial.depthTest = true;
+            this.floorMaterial.blending = THREE.AdditiveBlending;
+            this.floorTerrain = new THREE.Mesh(this.mesh.geometry, this.floorMaterial);
+            this.floorTerrain.name = 'First floor terrain contours';
+            this.floorTerrain.matrixAutoUpdate = false;
+            this.floorTerrain.raycast = () => {};
+            this.floorTerrain.frustumCulled = false;
+            this.floorHologram.add(this.floorTerrain);
+            this.floorLineMaterial = new THREE.LineBasicMaterial({color: 0xbfffff,
+                transparent: true, opacity: 0.8, depthWrite: false, depthTest: true,
+                blending: THREE.AdditiveBlending});
+            this.floorTemple = new THREE.LineSegments(source.geometry, this.floorLineMaterial);
+            this.floorTemple.name = 'First floor temple wireframe';
+            this.floorTemple.matrixAutoUpdate = false;
+            this.floorTemple.raycast = () => {};
+            this.floorTemple.frustumCulled = false;
+            this.floorHologram.add(this.floorTemple);
+            this.parentScene.addEventListener('removed', () => {
+                this.floorHologram?.removeFromParent();
+                this.floorMaterial?.dispose();
+                this.floorLineMaterial?.dispose();
+                this.floorHologram = null;
+            });
+        }
+        if (this.floorHologram.parent !== temple) temple.add(this.floorHologram);
+        this.floorHologram.visible = true;
+        temple.updateWorldMatrix(true, false);
+        this.mesh.updateWorldMatrix(true, false);
+        source.updateWorldMatrix(true, false);
+        const toTemple = temple.matrixWorld.clone().invert();
+        const terrainMatrix = toTemple.clone().multiply(this.mesh.matrixWorld);
+        if (!this.mesh.geometry.boundingBox) this.mesh.geometry.computeBoundingBox();
+        const bounds = this.mesh.geometry.boundingBox!;
+        let extent = 0;
+        for (const x of [bounds.min.x, bounds.max.x]) {
+            for (const z of [bounds.min.z, bounds.max.z]) {
+                const corner = new THREE.Vector3(x, 0, z).applyMatrix4(terrainMatrix).sub(layout.center);
+                extent = Math.max(extent, Math.hypot(corner.x, corner.z));
+            }
+        }
+        const scale = layout.radius / Math.max(extent, 1e-6);
+        this.floorHologram.position.copy(layout.position);
+        this.floorHologram.scale.setScalar(scale);
+        const centerOffset = new THREE.Matrix4().makeTranslation(-layout.center.x, -layout.center.y, -layout.center.z);
+        this.floorTerrain!.matrix.copy(centerOffset).multiply(terrainMatrix);
+        this.floorTemple!.geometry = source.geometry;
+        this.floorTemple!.matrix.copy(centerOffset).multiply(toTemple).multiply(source.matrixWorld);
     }
 
     private updateTempleHologram(source: THREE.LineSegments | null) {
@@ -358,8 +429,9 @@ class TempleSpaceMapBuilder {
         float gridShade = gridShadeFromWorldPos(gsample);
         if (uHologram > 0.5) {
             float radius = length(vHologramOffset);
-            if (radius >= uHologramCropRadius || gridShade < 0.1) discard;
-            float edgeFade = 1.0 - smoothstep(uHologramCropRadius * 0.94, uHologramCropRadius, radius);
+            if ((uHologramCropRadius > 0.0 && radius >= uHologramCropRadius) || gridShade < 0.1) discard;
+            float edgeFade = uHologramCropRadius > 0.0
+                ? 1.0 - smoothstep(uHologramCropRadius * 0.94, uHologramCropRadius, radius) : 1.0;
             gl_FragColor = vec4(0.45, 0.9, 1.0, gridShade * uHologramOpacity * edgeFade);
             return;
         }
