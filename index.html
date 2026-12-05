@@ -203,6 +203,12 @@
 				}
 			};
 
+            window.toggleFocusedFlame = () => {
+                const avatar = templeWorldInst?.avatar;
+                const field = avatar?.focus.held || avatar?.view.latestCenterField();
+                if (typeof field?.setLit === 'function') field.setLit(!field.isLit);
+            };
+
 			window.currentDevMenuTab = 'focus';
 
 			init_three();

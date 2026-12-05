@@ -5,6 +5,7 @@ import { TempleSpaceMapBuilder } from './space_map.js';
 import { TempleSpaceKalaChakra } from './space_kalachakra.js';
 import { ResourceTree } from '../code/resource_tree.js';
 import { SpaceTrainingBoxes } from './space_training_boxes.js';
+import { SpaceTrainingCandle } from './space_training_candle.js';
 import { SpaceEastAltar0 } from './east/altars/space_east_altar_0.js';
 var TempleSpace = /** @class */ (function () {
     function TempleSpace(world) {
@@ -26,6 +27,9 @@ var TempleSpace = /** @class */ (function () {
         }, true);
         this.registerLevelByCallback("TrainingBoxes", function (k) {
             new SpaceTrainingBoxes(k, _this_1.resources);
+        }, true);
+        this.registerLevelByCallback("SpaceTrainingCandle", function (k, resource) {
+            new SpaceTrainingCandle(k, resource, world);
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", function (k) {
             new SpaceEastAltar0(k, _this_1.resources);
@@ -53,7 +57,7 @@ var TempleSpace = /** @class */ (function () {
     TempleSpace.prototype.registerLevelByCallback = function (name, callback, autoLoad) {
         if (autoLoad === void 0) { autoLoad = false; }
         var res = this.levels.subResourceScene(name, this.scene, function (inst, instRes) {
-            callback(inst);
+            callback(inst, instRes);
         });
         if (autoLoad) {
             res.instanceAsync(this.scene);

@@ -6,6 +6,7 @@ import { TempleSpaceMapBuilder } from './space_map.js'
 import { TempleSpaceKalaChakra } from './space_kalachakra.js'
 import { ResourceTree } from '../code/resource_tree.js';
 import { SpaceTrainingBoxes } from './space_training_boxes.js';
+import { SpaceTrainingCandle } from './space_training_candle.js';
 import { SpaceEastAltar0 } from './east/altars/space_east_altar_0.js';
 import { TempleWorld } from '../temple_world.js';
 import { call } from 'three/tsl';
@@ -37,6 +38,9 @@ class TempleSpace {
         this.registerLevelByCallback("TrainingBoxes", k => {
             new SpaceTrainingBoxes(k, this.resources);
         }, true);
+        this.registerLevelByCallback("SpaceTrainingCandle", (k, resource) => {
+            new SpaceTrainingCandle(k, resource, world);
+        }, true);
         this.registerLevelByCallback("SpaceEastAltar0", k => {
             new SpaceEastAltar0(k, this.resources);
         }, true);
@@ -64,10 +68,10 @@ class TempleSpace {
         }, 1000);
     }
 
-    registerLevelByCallback(name:string, callback:(k:THREE.Object3D)=>void, autoLoad=false) {
+    registerLevelByCallback(name:string, callback:(k:THREE.Object3D, resource:ResourceTree)=>void, autoLoad=false) {
         var res = this.levels.subResourceScene(name, this.scene, 
             (inst:THREE.Object3D,instRes:ResourceTree)=>{
-                callback(inst);
+                callback(inst, instRes);
         });
         if (autoLoad) {
             res.instanceAsync(this.scene);

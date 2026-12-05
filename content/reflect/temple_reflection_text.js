@@ -55,6 +55,7 @@ var TempleReflectionText = /** @class */ (function () {
         html += '<option value="TempleSpaceKalaChakra">Central Temple (KalaChakra)</option>';
         html += '<option value="SpaceTrainingBoxes">Training Boxes</option>';
         html += '<option value="ShuzzleInstance">Shuzzle Puzzle</option>';
+        html += '<option value="SpaceTrainingCandle">Offering plate</option>';
         html += '</select>';
         html += '</div>';
         return html;
@@ -154,6 +155,11 @@ var TempleReflectionText = /** @class */ (function () {
             + ', pitch ' + degrees(orientation.x) + ', roll ' + degrees(orientation.z) + '</div>';
         html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 4px;">Centered field: ' + this.describeFocusField(focusedField) + '</div>';
         html += '<div style="font-size: 12px; color: #ccc;">Held field: ' + this.describeFocusField(heldField) + '</div>';
+        var offering = (heldField || focusedField);
+        if (typeof (offering === null || offering === void 0 ? void 0 : offering.setLit) === 'function') {
+            html += '<button onclick="window.toggleFocusedFlame()" style="margin-top: 8px;">'
+                + (offering.isLit ? 'Extinguish offering' : 'Light offering') + '</button>';
+        }
         html += '</div>';
         html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Collision hits</div>';
         html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 8px;">Hit now: ' + (targetContact.hit_now ? 'yes' : 'no') + '</div>';

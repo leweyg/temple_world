@@ -1,0 +1,218 @@
+var __extends = (this && this.__extends) || (function () {
+    var extendStatics = function (d, b) {
+        extendStatics = Object.setPrototypeOf ||
+            ({ __proto__: [] } instanceof Array && function (d, b) { d.__proto__ = b; }) ||
+            function (d, b) { for (var p in b) if (Object.prototype.hasOwnProperty.call(b, p)) d[p] = b[p]; };
+        return extendStatics(d, b);
+    };
+    return function (d, b) {
+        if (typeof b !== "function" && b !== null)
+            throw new TypeError("Class extends value " + String(b) + " is not a constructor or null");
+        extendStatics(d, b);
+        function __() { this.constructor = d; }
+        d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
+    };
+})();
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __generator = (this && this.__generator) || function (thisArg, body) {
+    var _ = { label: 0, sent: function() { if (t[0] & 1) throw t[1]; return t[1]; }, trys: [], ops: [] }, f, y, t, g = Object.create((typeof Iterator === "function" ? Iterator : Object).prototype);
+    return g.next = verb(0), g["throw"] = verb(1), g["return"] = verb(2), typeof Symbol === "function" && (g[Symbol.iterator] = function() { return this; }), g;
+    function verb(n) { return function (v) { return step([n, v]); }; }
+    function step(op) {
+        if (f) throw new TypeError("Generator is already executing.");
+        while (g && (g = 0, op[0] && (_ = 0)), _) try {
+            if (f = 1, y && (t = op[0] & 2 ? y["return"] : op[0] ? y["throw"] || ((t = y["return"]) && t.call(y), 0) : y.next) && !(t = t.call(y, op[1])).done) return t;
+            if (y = 0, t) op = [op[0] & 2, t.value];
+            switch (op[0]) {
+                case 0: case 1: t = op; break;
+                case 4: _.label++; return { value: op[1], done: false };
+                case 5: _.label++; y = op[1]; op = [0]; continue;
+                case 7: op = _.ops.pop(); _.trys.pop(); continue;
+                default:
+                    if (!(t = _.trys, t = t.length > 0 && t[t.length - 1]) && (op[0] === 6 || op[0] === 2)) { _ = 0; continue; }
+                    if (op[0] === 3 && (!t || (op[1] > t[0] && op[1] < t[3]))) { _.label = op[1]; break; }
+                    if (op[0] === 6 && _.label < t[1]) { _.label = t[1]; t = op; break; }
+                    if (t && _.label < t[2]) { _.label = t[2]; _.ops.push(op); break; }
+                    if (t[2]) _.ops.pop();
+                    _.trys.pop(); continue;
+            }
+            op = body.call(thisArg, _);
+        } catch (e) { op = [6, e]; y = 0; } finally { f = t = 0; }
+        if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
+    }
+};
+import * as THREE from 'three';
+import { TempleFieldBase } from '../fields/temple_field.js';
+import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
+var TrainingCandleType = /** @class */ (function (_super) {
+    __extends(TrainingCandleType, _super);
+    function TrainingCandleType() {
+        return _super !== null && _super.apply(this, arguments) || this;
+    }
+    TrainingCandleType.prototype.isSyncAlloc = function () { return true; };
+    TrainingCandleType.prototype.releaseResourceInstance = function (instance) {
+        instance.res_data.res.disposeOffering();
+    };
+    return TrainingCandleType;
+}(ResourceType));
+var SpaceTrainingCandle = /** @class */ (function (_super) {
+    __extends(SpaceTrainingCandle, _super);
+    function SpaceTrainingCandle(sceneParent, resourceParent, world) {
+        var _this = _super.call(this, 'SpaceTrainingCandle', resourceParent, new TrainingCandleType()) || this;
+        _this.world = world;
+        _this.sceneRoot = new THREE.Group();
+        _this.plateMaterial = new THREE.MeshStandardMaterial({ color: 0xe0c99e, metalness: 0.55, roughness: 0.4 });
+        _this.flameMaterial = new THREE.SpriteMaterial({
+            color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending,
+            depthTest: true, depthWrite: false
+        });
+        _this.flame = new THREE.Sprite(_this.flameMaterial);
+        _this.light = new THREE.PointLight(0x60bfff, 1.4, 4, 2);
+        _this.isLit = true;
+        _this.placed = false;
+        _this.disposed = false;
+        _this.atlas = null;
+        _this.texture = null;
+        _this.geometries = [];
+        resourceParent.resourceAddChild(_this);
+        _this.is_focusable = true;
+        _this.sceneRoot.name = 'SpaceTrainingCandle';
+        _this.sceneRoot.visible = false; // Wait for the level's spawn pose before showing it.
+        sceneParent.add(_this.sceneRoot);
+        // A shallow offering plate, wider than the fire and smaller than the training plane.
+        var plate = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.08, 32), _this.plateMaterial);
+        plate.name = 'Offering plate';
+        plate.position.y = 0.04;
+        var rim = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.045, 8, 40), _this.plateMaterial);
+        rim.name = 'Offering plate rim';
+        rim.rotation.x = Math.PI / 2;
+        rim.position.y = 0.09;
+        _this.sceneRoot.add(plate, rim);
+        _this.geometries.push(plate.geometry, rim.geometry);
+        _this.flame.name = 'Blue offering flame';
+        _this.flame.position.y = 0.3;
+        _this.flame.scale.set(0.32, 0.44, 1);
+        _this.flame.raycast = function () { };
+        _this.flame.visible = false; // Avoid a solid sprite before the texture is available.
+        _this.light.position.y = 0.35;
+        _this.sceneRoot.add(_this.flame, _this.light);
+        var data = new ResourceData(_this.resource_type, { mesh: _this.sceneRoot }, _this);
+        var instance = ResourceInstance.fromObject3D(_this.sceneRoot, data);
+        for (var _i = 0, _a = [_this.sceneRoot, plate, rim]; _i < _a.length; _i++) {
+            var object = _a[_i];
+            object.userData.field = _this;
+            object.userData.resInstPtr = instance;
+        }
+        _this.state_loaded_latest = data;
+        _this.state_instance_latest = instance;
+        _this.state_instancer = Promise.resolve(instance);
+        // This listener observes game ticks; it never requests a tick of its own.
+        _this.listener = world.time.listenToTime(function (time) { return _this.updateFromTime(time); });
+        sceneParent.addEventListener('removed', function () { return _this.disposeOffering(); });
+        _this.assetsReady = _this.loadAtlas().catch(function (error) { return console.error('Could not load offering flame', error); });
+        return _this;
+    }
+    SpaceTrainingCandle.prototype.loadAtlas = function () {
+        return __awaiter(this, void 0, void 0, function () {
+            var resource, loaded, texture;
+            var _this = this;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0:
+                        resource = this.subResource('content/images/textures/effects/blue_5_atlas.json', ResourceTree.TypeJson);
+                        return [4 /*yield*/, resource.resourceLoadAsync()];
+                    case 1:
+                        loaded = _a.sent();
+                        if (this.disposed)
+                            return [2 /*return*/];
+                        this.atlas = loaded.data;
+                        texture = new THREE.TextureLoader().load(this.atlas.texture, function () {
+                            if (_this.disposed)
+                                return;
+                            _this.flame.visible = _this.isLit;
+                            ResourceTree.RequestUpdate(); // One redraw when the asset finishes loading.
+                        });
+                        this.texture = texture;
+                        texture.colorSpace = THREE.SRGBColorSpace;
+                        texture.generateMipmaps = false;
+                        texture.minFilter = texture.magFilter = THREE.LinearFilter;
+                        texture.repeat.set(1 / this.atlas.columns, 1 / this.atlas.rows);
+                        this.flameMaterial.map = texture;
+                        this.flameMaterial.needsUpdate = true;
+                        this.updateFromTime(this.world.time);
+                        return [2 /*return*/];
+                }
+            });
+        });
+    };
+    SpaceTrainingCandle.prototype.updateFromTime = function (time) {
+        var _a, _b;
+        if (this.disposed || this.world.isSpawnLoading || !this.world.avatar)
+            return;
+        if (!this.placed) {
+            var pose = this.world.avatar.pose;
+            var ahead = pose.bodyFacing.clone().setY(0).normalize();
+            var position = pose.bodyPos.clone().addScaledVector(ahead, 3);
+            this.world.worldScene.localToWorld(position);
+            (_a = this.sceneRoot.parent) === null || _a === void 0 ? void 0 : _a.updateWorldMatrix(true, false);
+            (_b = this.sceneRoot.parent) === null || _b === void 0 ? void 0 : _b.worldToLocal(position);
+            this.sceneRoot.position.copy(position);
+            this.placed = true;
+            this.sceneRoot.visible = true;
+        }
+        if (!this.isLit)
+            return;
+        var seconds = time.timeVirtualCurrent;
+        var flicker = 0.86 + 0.09 * Math.sin(seconds * 17) + 0.05 * Math.sin(seconds * 31);
+        this.light.intensity = 1.4 * flicker;
+        this.flameMaterial.opacity = 0.8 + 0.2 * flicker;
+        this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker), 0.44 * flicker, 1);
+        if (this.atlas && this.texture) {
+            var duration = this.atlas.durations.reduce(function (total, value) { return total + value; }, 0);
+            var phase = ((seconds % duration) + duration) % duration;
+            var frame = 0;
+            while (frame < this.atlas.durations.length - 1 && phase >= this.atlas.durations[frame]) {
+                phase -= this.atlas.durations[frame++];
+            }
+            this.texture.offset.set((frame % this.atlas.columns) / this.atlas.columns, 1 - (Math.floor(frame / this.atlas.columns) + 1) / this.atlas.rows);
+        }
+    };
+    SpaceTrainingCandle.prototype.setLit = function (lit) {
+        var _a;
+        this.isLit = lit;
+        this.flame.visible = lit && !!((_a = this.texture) === null || _a === void 0 ? void 0 : _a.image);
+        this.light.visible = lit;
+        if (lit)
+            this.updateFromTime(this.world.time);
+        ResourceTree.RequestUpdate(); // User action only, never an animation loop.
+    };
+    SpaceTrainingCandle.prototype.doFocusedChanged = function (isHeld, isCentered) {
+        this.plateMaterial.color.setHex(isHeld ? 0xadccff : isCentered ? 0xb8efad : 0xe0c99e);
+    };
+    SpaceTrainingCandle.prototype.disposeOffering = function () {
+        var _a;
+        if (this.disposed)
+            return;
+        this.disposed = true;
+        this.listener.dispose();
+        this.sceneRoot.removeFromParent();
+        this.geometries.forEach(function (geometry) { return geometry.dispose(); });
+        (_a = this.texture) === null || _a === void 0 ? void 0 : _a.dispose();
+        this.flameMaterial.dispose();
+        this.plateMaterial.dispose();
+        this.light.dispose();
+        this.state_instance_latest = null;
+        this.state_instancer = null;
+        this.disposeTree();
+    };
+    return SpaceTrainingCandle;
+}(TempleFieldBase));
+export { SpaceTrainingCandle };
