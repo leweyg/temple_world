@@ -31,6 +31,8 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
     __extends(SpaceAltarShuzzleBlock, _super);
     function SpaceAltarShuzzleBlock(meshData, blockName, sceneParent, resourceParent) {
         var _this = _super.call(this, "shuzzleblock_" + blockName, resourceParent, shuzzleBlockType) || this;
+        _this.voxelCenters = [];
+        _this.onGridChanged = null;
         _this.meshInstance = null;
         _this.isGridSnappable = true;
         _this.gridSnapSize = 1.0;
@@ -73,17 +75,21 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         return _this;
     }
     SpaceAltarShuzzleBlock.prototype.applyPositionDelta = function (delta, isPush, startTime) {
+        var _a;
         if (isPush === void 0) { isPush = false; }
         this.captureVisualWorldTransform();
         this.sceneRoot.position.add(delta);
         this.beginVisualSnapAnimation(startTime);
+        (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
     };
     SpaceAltarShuzzleBlock.prototype.applyRotationDelta = function (deltaQuat, startTime) {
+        var _a;
         this.captureVisualWorldTransform();
         var nextQuat = this.sceneRoot.quaternion.clone();
         nextQuat.multiply(deltaQuat);
         this.sceneRoot.quaternion.copy(nextQuat);
         this.beginVisualSnapAnimation(startTime);
+        (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
     };
     SpaceAltarShuzzleBlock.prototype.updateVisualSnapAnimation = function (time) {
         if (!this.isVisualSnapAnimating) {
@@ -104,11 +110,13 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         return true;
     };
     SpaceAltarShuzzleBlock.prototype.snapToGrid = function () {
+        var _a;
         var snappedPos = this.snapPositionToGrid(this.sceneRoot.position);
         this.sceneRoot.position.copy(snappedPos);
         var nearestY = Math.round(this.getYRotation() / this.rotationSnapAngle) * this.rotationSnapAngle;
         this.setYRotation(nearestY);
         this.resetVisualSnapAnimation();
+        (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
     };
     SpaceAltarShuzzleBlock.prototype.snapPositionToGrid = function (position) {
         return new THREE.Vector3(Math.round(position.x / this.gridSnapSize) * this.gridSnapSize, Math.round(position.y / this.gridSnapSize) * this.gridSnapSize, Math.round(position.z / this.gridSnapSize) * this.gridSnapSize);
@@ -180,8 +188,10 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         return this.sceneRoot.position;
     };
     SpaceAltarShuzzleBlock.prototype.setPosition = function (pos) {
+        var _a;
         this.sceneRoot.position.copy(pos);
         this.resetVisualSnapAnimation();
+        (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
     };
     return SpaceAltarShuzzleBlock;
 }(TempleFieldBase));

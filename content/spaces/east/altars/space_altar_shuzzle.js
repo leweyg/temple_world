@@ -18,8 +18,11 @@ import { ResourceTypeJson, ResourceInstance } from '../../../code/resource_tree.
 import { SpaceAltarShuzzleBlock } from './space_altar_shuzzle_block.js';
 var SpaceAltarShuzzleInstance = /** @class */ (function () {
     function SpaceAltarShuzzleInstance(res, parent, parentRes) {
+        var _this = this;
         this.lines = null;
         this.blocks = [];
+        // Integer cell centers in puzzle-local coordinates, independent of block rotation.
+        this.occupiedCells = new Map();
         this.isSpaceAltarShuzzleInstance = true;
         var name = Object.keys(res)[0];
         var resData = res[name];
@@ -27,6 +30,18 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
         this.scene.name = "ShuzzleInstance";
         this.scene.userData = this;
         parent.add(this.scene);
+        var cube = new THREE.BoxGeometry(1.1, 1.1, 1.1);
+        var edges = new THREE.EdgesGeometry(cube);
+        this.voxelEdges = edges.getAttribute('position');
+        cube.dispose();
+        edges.dispose();
+        this.occupancyLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffdd55, depthTest: false,
+            depthWrite: false, transparent: true, opacity: 0.8 }));
+        this.occupancyLines.name = 'ShuzzleOccupiedVoxels';
+        this.occupancyLines.renderOrder = 1;
+        // An overlay must not intercept block picking.
+        this.occupancyLines.raycast = function () { };
+        this.scene.add(this.occupancyLines);
         var goal = this.sceneFromMesh(resData.Board.Goal.Mesh);
         this.scene.add(goal);
         var resBlocks = resData.Board.Blocks;
@@ -36,9 +51,44 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
             if (rb.Center) {
                 block.setPosition(new THREE.Vector3(rb.Center.x, rb.Center.y, rb.Center.z));
             }
+            block.voxelCenters = rb.Boxes.map(function (box) {
+                return new THREE.Vector3(box.x, box.y, box.z);
+            });
+            block.onGridChanged = function () { return _this.updateOccupancy(); };
             this.blocks.push(block);
         }
+        this.updateOccupancy();
     }
+    SpaceAltarShuzzleInstance.prototype.updateOccupancy = function () {
+        var _this = this;
+        this.occupiedCells.clear();
+        for (var _i = 0, _a = this.blocks; _i < _a.length; _i++) {
+            var block = _a[_i];
+            block.sceneRoot.updateMatrix();
+            for (var _b = 0, _c = block.voxelCenters; _b < _c.length; _b++) {
+                var localCenter = _c[_b];
+                // Use the logical transform, not the mesh's temporary animation offset.
+                // Controls move in unit steps and rotate in quarter turns. Rounding
+                // removes floating-point drift and keeps outlines on the fixed lattice.
+                var cell = localCenter.clone().applyMatrix4(block.sceneRoot.matrix).round();
+                this.occupiedCells.set("".concat(cell.x, ",").concat(cell.y, ",").concat(cell.z), cell);
+            }
+        }
+        var positions = new Float32Array(this.occupiedCells.size * this.voxelEdges.count * 3);
+        var offset = 0;
+        this.occupiedCells.forEach(function (cell) {
+            for (var i = 0; i < _this.voxelEdges.count; i++) {
+                positions[offset++] = cell.x + _this.voxelEdges.getX(i);
+                positions[offset++] = cell.y + _this.voxelEdges.getY(i);
+                positions[offset++] = cell.z + _this.voxelEdges.getZ(i);
+            }
+        });
+        var geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.computeBoundingSphere();
+        this.occupancyLines.geometry.dispose();
+        this.occupancyLines.geometry = geometry;
+    };
     SpaceAltarShuzzleInstance.prototype.sceneFromMesh = function (data) {
         if (data.VerticesPerPolygon == 2) {
             var verts = data.Vertices;

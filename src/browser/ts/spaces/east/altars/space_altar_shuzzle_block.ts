@@ -13,6 +13,8 @@ const shuzzleBlockType = new SpaceAltarShuzzleBlockType();
 
 class SpaceAltarShuzzleBlock extends TempleFieldBase {
     sceneRoot: THREE.Group;
+    voxelCenters: THREE.Vector3[] = [];
+    onGridChanged: (() => void) | null = null;
     mesh: THREE.Mesh;
     matDefault: THREE.Material;
     matCentered: THREE.Material;
@@ -75,6 +77,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         this.captureVisualWorldTransform();
         this.sceneRoot.position.add(delta);
         this.beginVisualSnapAnimation(startTime);
+        this.onGridChanged?.();
     }
 
     applyRotationDelta(deltaQuat: THREE.Quaternion, startTime: number) {
@@ -83,6 +86,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         nextQuat.multiply(deltaQuat);
         this.sceneRoot.quaternion.copy(nextQuat);
         this.beginVisualSnapAnimation(startTime);
+        this.onGridChanged?.();
     }
 
     updateVisualSnapAnimation(time: TempleTime): boolean {
@@ -112,6 +116,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         const nearestY = Math.round(this.getYRotation() / this.rotationSnapAngle) * this.rotationSnapAngle;
         this.setYRotation(nearestY);
         this.resetVisualSnapAnimation();
+        this.onGridChanged?.();
     }
 
     private snapPositionToGrid(position: THREE.Vector3) {
@@ -206,6 +211,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     setPosition(pos: THREE.Vector3): void {
         this.sceneRoot.position.copy(pos);
         this.resetVisualSnapAnimation();
+        this.onGridChanged?.();
     }
 }
 

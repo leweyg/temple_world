@@ -1,0 +1,55 @@
+// Run after sh recompile.sh: node src/browser/tests/shuzzle_occupancy.cjs
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const THREE = require('three');
+const context = vm.createContext({ THREE, console });
+for (const file of ['code/resource_tree', 'fields/temple_field',
+    'spaces/east/altars/space_altar_shuzzle_block', 'spaces/east/altars/space_altar_shuzzle']) {
+    const code = fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
+        .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
+    vm.runInContext(code, context);
+}
+context.level = JSON.parse(fs.readFileSync(path.join(__dirname,
+    '../../../content/spaces/east/altars/east_altar_0.json'), 'utf8'));
+const puzzle = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
+const keys = () => [...puzzle.occupiedCells.keys()].sort();
+assert.equal(puzzle.occupiedCells.size, 12);
+assert.equal(puzzle.occupancyLines.geometry.attributes.position.count, 12 * 24);
+assert.equal(puzzle.occupancyLines.parent, puzzle.scene);
+const block = puzzle.blocks[1];
+assert(puzzle.occupiedCells.has('-3,0,0'));
+block.applyPositionDelta(new THREE.Vector3(0, 2, 0), false, 0);
+assert(!puzzle.occupiedCells.has('-3,0,0'), 'vacated cell is removed');
+assert(puzzle.occupiedCells.has('-3,2,0'));
+block.applyRotationDelta(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), 0);
+assert(!puzzle.occupiedCells.has('-4,2,1'));
+assert(puzzle.occupiedCells.has('-4,2,-1'), 'rotation changes occupied cells');
+const logicalCells = keys();
+block.updateVisualSnapAnimation({timeVirtualCurrent: 0.075});
+assert.deepEqual(keys(), logicalCells, 'visual easing does not move the lattice');
+block.updateVisualSnapAnimation({timeVirtualCurrent: 1});
+puzzle.scene.position.set(20, 5, -9);
+puzzle.scene.rotation.y = Math.PI / 2;
+puzzle.updateOccupancy();
+assert.deepEqual(keys(), logicalCells, 'altar world transform does not change puzzle cells');
+// The overlay stays axis aligned and has 1.1-unit sides.
+const pos = puzzle.occupancyLines.geometry.attributes.position;
+for (let i = 0; i < pos.count; i += 24) {
+    const bounds = new THREE.Box3();
+    for (let j = 0; j < 24; j++) bounds.expandByPoint(new THREE.Vector3().fromBufferAttribute(pos, i + j));
+    const size = bounds.getSize(new THREE.Vector3());
+    for (const dimension of size) assert(Math.abs(dimension - 1.1) < 1e-5);
+}
+block.sceneRoot.quaternion.identity();
+block.setPosition(new THREE.Vector3(3, 0, 0));
+assert.equal(puzzle.occupiedCells.size, 9, 'shared occupied cells have a single outline');
+assert(puzzle.occupiedCells.has('3,0,1'));
+block.setPosition(new THREE.Vector3(-4.1, 0, 0));
+block.snapToGrid();
+assert(puzzle.occupiedCells.has('-4,0,0'));
+const hits = [];
+puzzle.occupancyLines.raycast(new THREE.Raycaster(), hits);
+assert.equal(hits.length, 0);
+console.log('Shuzzle occupancy checks passed');

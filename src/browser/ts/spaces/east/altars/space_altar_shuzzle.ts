@@ -7,6 +7,11 @@ class SpaceAltarShuzzleInstance {
     scene : THREE.Object3D;
     lines : THREE.Line|null = null;
     blocks : SpaceAltarShuzzleBlock[] = [];
+    // Integer cell centers in puzzle-local coordinates, independent of block rotation.
+    occupiedCells = new Map<string, THREE.Vector3>();
+    occupancyLines: THREE.LineSegments;
+    private voxelEdges: THREE.BufferAttribute;
+
     isSpaceAltarShuzzleInstance : boolean = true;
 
     constructor(res:any, parent:THREE.Object3D, parentRes:ResourceTree) {
@@ -17,6 +22,22 @@ class SpaceAltarShuzzleInstance {
         this.scene.name = "ShuzzleInstance";
         this.scene.userData = this;
         parent.add(this.scene);
+
+        const cube = new THREE.BoxGeometry(1.1, 1.1, 1.1);
+        const edges = new THREE.EdgesGeometry(cube);
+        this.voxelEdges = edges.getAttribute('position') as THREE.BufferAttribute;
+        cube.dispose();
+        edges.dispose();
+        this.occupancyLines = new THREE.LineSegments(
+            new THREE.BufferGeometry(),
+            new THREE.LineBasicMaterial({ color: 0xffdd55, depthTest: false,
+                depthWrite: false, transparent: true, opacity: 0.8 })
+        );
+        this.occupancyLines.name = 'ShuzzleOccupiedVoxels';
+        this.occupancyLines.renderOrder = 1;
+        // An overlay must not intercept block picking.
+        this.occupancyLines.raycast = () => {};
+        this.scene.add(this.occupancyLines);
 
         var goal = this.sceneFromMesh(resData.Board.Goal.Mesh);
         this.scene.add(goal);
@@ -33,8 +54,40 @@ class SpaceAltarShuzzleInstance {
             if (rb.Center) {
                 block.setPosition(new THREE.Vector3(rb.Center.x, rb.Center.y, rb.Center.z));
             }
+            block.voxelCenters = rb.Boxes.map((box: { x: number; y: number; z: number }) =>
+                new THREE.Vector3(box.x, box.y, box.z));
+            block.onGridChanged = () => this.updateOccupancy();
             this.blocks.push(block);
         }
+        this.updateOccupancy();
+    }
+
+    updateOccupancy() {
+        this.occupiedCells.clear();
+        for (const block of this.blocks) {
+            block.sceneRoot.updateMatrix();
+            for (const localCenter of block.voxelCenters) {
+                // Use the logical transform, not the mesh's temporary animation offset.
+                // Controls move in unit steps and rotate in quarter turns. Rounding
+                // removes floating-point drift and keeps outlines on the fixed lattice.
+                const cell = localCenter.clone().applyMatrix4(block.sceneRoot.matrix).round();
+                this.occupiedCells.set(`${cell.x},${cell.y},${cell.z}`, cell);
+            }
+        }
+        const positions = new Float32Array(this.occupiedCells.size * this.voxelEdges.count * 3);
+        let offset = 0;
+        this.occupiedCells.forEach(cell => {
+            for (let i = 0; i < this.voxelEdges.count; i++) {
+                positions[offset++] = cell.x + this.voxelEdges.getX(i);
+                positions[offset++] = cell.y + this.voxelEdges.getY(i);
+                positions[offset++] = cell.z + this.voxelEdges.getZ(i);
+            }
+        });
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.computeBoundingSphere();
+        this.occupancyLines.geometry.dispose();
+        this.occupancyLines.geometry = geometry;
     }
 
     sceneFromMesh(data:any) {
