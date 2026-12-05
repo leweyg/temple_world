@@ -117,7 +117,7 @@
 
             window.selectDevMenuTab = function(tab) {
                 window.currentDevMenuTab = tab;
-                var tabs = ['scene', 'focus', 'resources'];
+                var tabs = ['focus', 'scene', 'resources'];
                 for (var i = 0; i < tabs.length; i++) {
                     var name = tabs[i];
                     var btn = document.getElementById('devmenu-tab-btn-' + name);
@@ -203,7 +203,7 @@
 				}
 			};
 
-			window.currentDevMenuTab = 'scene';
+			window.currentDevMenuTab = 'focus';
 
 			init_three();
 

@@ -31,16 +31,16 @@ class TempleReflectionText {
 
         var html = '';
         html += '<div style="display: flex; gap: 4px; margin-bottom: 12px;">';
-        html += '<button id="devmenu-tab-btn-scene" onclick="window.selectDevMenuTab(\'scene\')" style="padding: 6px 10px; background: #555; color: #fff; border: 1px solid #666; cursor: pointer; font-family: monospace; font-size: 12px;">Scene</button>';
-        html += '<button id="devmenu-tab-btn-focus" onclick="window.selectDevMenuTab(\'focus\')" style="padding: 6px 10px; background: transparent; color: #aaa; border: 1px solid #666; cursor: pointer; font-family: monospace; font-size: 12px;">Focus</button>';
+        html += '<button id="devmenu-tab-btn-focus" onclick="window.selectDevMenuTab(\'focus\')" style="padding: 6px 10px; background: #555; color: #fff; border: 1px solid #666; cursor: pointer; font-family: monospace; font-size: 12px;">Focus</button>';
+        html += '<button id="devmenu-tab-btn-scene" onclick="window.selectDevMenuTab(\'scene\')" style="padding: 6px 10px; background: transparent; color: #aaa; border: 1px solid #666; cursor: pointer; font-family: monospace; font-size: 12px;">Scene</button>';
         html += '<button id="devmenu-tab-btn-resources" onclick="window.selectDevMenuTab(\'resources\')" style="padding: 6px 10px; background: transparent; color: #aaa; border: 1px solid #666; cursor: pointer; font-family: monospace; font-size: 12px;">Resources</button>';
         html += '</div>';
 
-        html += '<div id="devmenu-tab-scene" class="devmenu-tab-content">';
+        html += '<div id="devmenu-tab-scene" class="devmenu-tab-content" style="display:none;">';
         html += this.generateJumpToDropdown();
         html += this.htmlFromNameTree(whole);
         html += '</div>';
-        html += '<div id="devmenu-tab-focus" class="devmenu-tab-content" style="display:none;">';
+        html += '<div id="devmenu-tab-focus" class="devmenu-tab-content">';
         html += this.generateFocusHTML();
         html += '</div>';
         html += '<div id="devmenu-tab-resources" class="devmenu-tab-content" style="display:none;">';
