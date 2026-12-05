@@ -86,6 +86,34 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     const hits = ray.intersectObject(candle.sceneRoot, true);
     assert(hits.some(hit => hit.object === plate));
     assert(hits.every(hit => hit.object !== candle.flame), 'flame is never pickable');
+    const beforeGroundTest = candle.sceneRoot.position.clone();
+    candle.doTransformChanged();
+    assert(candle.sceneRoot.position.equals(beforeGroundTest), 'ground collision ignores the candle itself');
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(8, 0.02, 8), new THREE.MeshBasicMaterial());
+    floor.position.copy(candle.sceneRoot.getWorldPosition(new THREE.Vector3())).setY(-0.01);
+    world.worldScene.add(floor);
+    candle.sceneRoot.position.y = 1;
+    candle.doTransformChanged();
+    assert.equal(candle.sceneRoot.position.y, 1, 'hovering candle is not pulled down to ground');
+    candle.sceneRoot.position.y = -5;
+    candle.doTransformChanged();
+    assert(Math.abs(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).y) < 1e-7,
+        'large downward drag snaps to a thin floor under a transformed parent');
+    candle.doTransformChanged();
+    assert(Math.abs(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).y) < 1e-7,
+        'repeated ground checks do not ratchet upward on the candle itself');
+    floor.position.y = 0.49;
+    candle.sceneRoot.position.y = 1;
+    candle.doTransformChanged();
+    candle.sceneRoot.position.y = -1;
+    candle.doTransformChanged();
+    assert(Math.abs(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).y - 0.5) < 1e-7,
+        'ground snapping uses actual elevated collision geometry');
+    floor.removeFromParent();
+    floor.geometry.dispose();
+    floor.material.dispose();
+    candle.sceneRoot.position.copy(beforeGroundTest);
+    candle.doTransformChanged();
     const requestsBeforeAnimation = redraws;
     const initialFrame = candle.flameMaterial.map.offset.clone();
     const initialIntensity = candle.light.intensity;

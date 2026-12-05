@@ -95,6 +95,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.flameMotionTarget = new THREE.Vector3();
         _this.flameMotionTime = 0;
         _this.flameMotionAmount = 0;
+        _this.previousBaseHeight = null;
         _this.onPlacementChanged = null;
         _this.onReleased = null;
         _this.flameHeight = 0.3;
@@ -261,6 +262,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             this.placed = true;
             this.sceneRoot.visible = true;
         }
+        this.constrainToGround();
         (_c = this.onPlacementChanged) === null || _c === void 0 ? void 0 : _c.call(this, this);
         if (!this.isLit)
             return;
@@ -365,8 +367,63 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         }
         ResourceTree.RequestUpdate(); // User action only, never an animation loop.
     };
+    SpaceTrainingCandle.prototype.constrainToGround = function () {
+        var _this = this;
+        var _a, _b;
+        if (!this.is_focusable || !this.placed)
+            return;
+        this.world.worldScene.updateWorldMatrix(true, true);
+        // Only the solid holder defines the underside, never the flame sprite.
+        var bounds = new THREE.Box3();
+        for (var _i = 0, _c = ['Offering plate', 'Offering plate rim']; _i < _c.length; _i++) {
+            var name_1 = _c[_i];
+            var holder = this.sceneRoot.getObjectByName(name_1);
+            bounds.union(new THREE.Box3().setFromObject(holder));
+        }
+        var base = bounds.getCenter(new THREE.Vector3()).setY(bounds.min.y);
+        // Start above the previous underside so even a large downward drag
+        // cannot tunnel through a thin floor. Do not pull hovering candles down.
+        var origin = base.clone().setY(Math.max(base.y, (_a = this.previousBaseHeight) !== null && _a !== void 0 ? _a : base.y) + 0.001);
+        var ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0));
+        var hits = [];
+        var visit = function (object) {
+            var _a;
+            if (object === _this.sceneRoot || object.userData.cameraCollision === false)
+                return;
+            if (!object.visible && object.userData.cameraCollision !== true)
+                return;
+            var mesh = object;
+            if (mesh.isMesh && (mesh.raycast === THREE.Mesh.prototype.raycast || mesh.userData.cameraCollisionGeometry)) {
+                var materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                if (materials.some(function (material) { return material.colorWrite; })) {
+                    var proxy = new THREE.Mesh((_a = mesh.userData.cameraCollisionGeometry) !== null && _a !== void 0 ? _a : mesh.geometry, mesh.material);
+                    proxy.matrixWorld.copy(mesh.matrixWorld);
+                    proxy.raycast(ray, hits);
+                }
+            }
+            for (var _i = 0, _b = object.children; _i < _b.length; _i++) {
+                var child = _b[_i];
+                visit(child);
+            }
+        };
+        visit(this.world.worldScene);
+        var ground = -Infinity;
+        for (var _d = 0, hits_1 = hits; _d < hits_1.length; _d++) {
+            var hit = hits_1[_d];
+            ground = Math.max(ground, hit.point.y);
+        }
+        if (base.y < ground) {
+            var position = this.sceneRoot.getWorldPosition(new THREE.Vector3());
+            position.y += ground - base.y;
+            (_b = this.sceneRoot.parent) === null || _b === void 0 ? void 0 : _b.worldToLocal(position);
+            this.sceneRoot.position.copy(position);
+            this.sceneRoot.updateWorldMatrix(false, true);
+        }
+        this.previousBaseHeight = Math.max(base.y, ground);
+    };
     SpaceTrainingCandle.prototype.doTransformChanged = function () {
         var _a;
+        this.constrainToGround();
         (_a = this.onPlacementChanged) === null || _a === void 0 ? void 0 : _a.call(this, this);
     };
     SpaceTrainingCandle.prototype.doFocusedChanged = function (isHeld, isCentered) {

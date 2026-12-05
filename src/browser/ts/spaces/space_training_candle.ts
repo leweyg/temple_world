@@ -57,6 +57,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
     private flameMotionTarget = new THREE.Vector3();
     private flameMotionTime = 0;
     private flameMotionAmount = 0;
+    private previousBaseHeight: number | null = null;
     onPlacementChanged: ((candle: SpaceTrainingCandle) => void) | null = null;
     onReleased: ((candle: SpaceTrainingCandle) => void) | null = null;
     private flameHeight = 0.3;
@@ -217,6 +218,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
             this.placed = true;
             this.sceneRoot.visible = true;
         }
+        this.constrainToGround();
         this.onPlacementChanged?.(this);
         if (!this.isLit) return;
         const seconds = time.timeVirtualCurrent;
@@ -324,7 +326,50 @@ class SpaceTrainingCandle extends TempleFieldBase {
         ResourceTree.RequestUpdate(); // User action only, never an animation loop.
     }
 
+    private constrainToGround() {
+        if (!this.is_focusable || !this.placed) return;
+        this.world.worldScene.updateWorldMatrix(true, true);
+        // Only the solid holder defines the underside, never the flame sprite.
+        const bounds = new THREE.Box3();
+        for (const name of ['Offering plate', 'Offering plate rim']) {
+            const holder = this.sceneRoot.getObjectByName(name)!;
+            bounds.union(new THREE.Box3().setFromObject(holder));
+        }
+        const base = bounds.getCenter(new THREE.Vector3()).setY(bounds.min.y);
+        // Start above the previous underside so even a large downward drag
+        // cannot tunnel through a thin floor. Do not pull hovering candles down.
+        const origin = base.clone().setY(Math.max(base.y, this.previousBaseHeight ?? base.y) + 0.001);
+        const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0));
+        const hits: THREE.Intersection[] = [];
+        const visit = (object: THREE.Object3D) => {
+            if (object === this.sceneRoot || object.userData.cameraCollision === false) return;
+            if (!object.visible && object.userData.cameraCollision !== true) return;
+            const mesh = object as THREE.Mesh;
+            if (mesh.isMesh && (mesh.raycast === THREE.Mesh.prototype.raycast || mesh.userData.cameraCollisionGeometry)) {
+                const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                if (materials.some(material => material.colorWrite)) {
+                    const proxy = new THREE.Mesh(mesh.userData.cameraCollisionGeometry ?? mesh.geometry, mesh.material);
+                    proxy.matrixWorld.copy(mesh.matrixWorld);
+                    proxy.raycast(ray, hits);
+                }
+            }
+            for (const child of object.children) visit(child);
+        };
+        visit(this.world.worldScene);
+        let ground = -Infinity;
+        for (const hit of hits) ground = Math.max(ground, hit.point.y);
+        if (base.y < ground) {
+            const position = this.sceneRoot.getWorldPosition(new THREE.Vector3());
+            position.y += ground - base.y;
+            this.sceneRoot.parent?.worldToLocal(position);
+            this.sceneRoot.position.copy(position);
+            this.sceneRoot.updateWorldMatrix(false, true);
+        }
+        this.previousBaseHeight = Math.max(base.y, ground);
+    }
+
     override doTransformChanged() {
+        this.constrainToGround();
         this.onPlacementChanged?.(this);
     }
 
