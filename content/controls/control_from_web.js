@@ -234,6 +234,7 @@ var ControlFromWeb = /** @class */ (function () {
             if (!this.findStreamById(this.mouseFocusId)) {
                 var stream = this.controlGroup.beginStream();
                 stream.rawId = this.mouseFocusId;
+                stream.isCaptureEntryFocus = requestCapture;
                 stream.isStart = true;
                 stream.isDown = true;
                 stream.rawRange.set(1, 1, 0);
@@ -312,6 +313,7 @@ var ControlFromWeb = /** @class */ (function () {
         this.controlGroup.onControllerEvent(this.flyModifierEvent);
     };
     ControlFromWeb.prototype.onCapturedMouseMove = function (event) {
+        var _a;
         var focus = this.findStreamById(this.mouseFocusId);
         if (focus) {
             var dx = this.isMouseCaptured ? event.movementX : event.clientX - this.mouseFocusPosition.x;
@@ -334,6 +336,7 @@ var ControlFromWeb = /** @class */ (function () {
         look.resetStream();
         look.mode = focus ? ControllerMode.Aim : ControllerMode.Look;
         look.isRelativeLook = true;
+        look.isCaptureEntryFocus = (_a = focus === null || focus === void 0 ? void 0 : focus.isCaptureEntryFocus) !== null && _a !== void 0 ? _a : false;
         look.rawDelta.set(event.movementX, event.movementY, 0);
         this.controlGroup.onControllerEvent(look);
     };

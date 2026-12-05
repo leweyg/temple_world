@@ -543,7 +543,10 @@ var TempleAvatarControls = /** @class */ (function () {
         deltaQuat.setFromRotationMatrix(this._tm1).multiply(inversePreviousView);
         this.avatar.pose.viewFacing.copy(nxtFacing);
         this.avatar.pose.adjustCameraForViewFacing();
-        this.avatar.pose.viewFovScale = isAim ? ControlSettings.aimZoomScalar : 1.0;
+        var focusZoom = control.isCaptureEntryFocus
+            ? 1 - (1 - ControlSettings.aimZoomScalar) * 0.5
+            : ControlSettings.aimZoomScalar;
+        this.avatar.pose.viewFovScale = isAim ? focusZoom : 1.0;
         if (isAim) {
             var centered = this.avatar.view.latestCenterField();
             this.avatar.focus.ensureCentered(centered);

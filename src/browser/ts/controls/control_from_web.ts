@@ -71,6 +71,7 @@ class ControlFromWeb {
             if (!this.findStreamById(this.mouseFocusId)) {
                 const stream = this.controlGroup.beginStream();
                 stream.rawId = this.mouseFocusId;
+                stream.isCaptureEntryFocus = requestCapture;
                 stream.isStart = true;
                 stream.isDown = true;
                 stream.rawRange.set(1, 1, 0);
@@ -164,6 +165,7 @@ class ControlFromWeb {
         look.resetStream();
         look.mode = focus ? ControllerMode.Aim : ControllerMode.Look;
         look.isRelativeLook = true;
+        look.isCaptureEntryFocus = focus?.isCaptureEntryFocus ?? false;
         look.rawDelta.set(event.movementX, event.movementY, 0);
         this.controlGroup.onControllerEvent(look);
     }

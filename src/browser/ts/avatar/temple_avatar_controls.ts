@@ -580,7 +580,10 @@ class TempleAvatarControls {
 
         this.avatar.pose.viewFacing.copy(nxtFacing);
         this.avatar.pose.adjustCameraForViewFacing();
-        this.avatar.pose.viewFovScale = isAim ? ControlSettings.aimZoomScalar : 1.0;
+        const focusZoom = control.isCaptureEntryFocus
+            ? 1 - (1 - ControlSettings.aimZoomScalar) * 0.5
+            : ControlSettings.aimZoomScalar;
+        this.avatar.pose.viewFovScale = isAim ? focusZoom : 1.0;
 
         if (isAim) {
             const centered = this.avatar.view.latestCenterField();

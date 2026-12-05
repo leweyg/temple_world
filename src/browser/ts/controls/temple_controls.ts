@@ -36,6 +36,7 @@ class ControllerStream {
 
     isFlying = false;
     isRelativeLook = false;
+    isCaptureEntryFocus = false;
     isActive = false;
     isStart = false;
     isEnd = false;
@@ -66,6 +67,7 @@ class ControllerStream {
         this.isFlying = false;
         this.isButton = false;
         this.isRelativeLook = false;
+        this.isCaptureEntryFocus = false;
         this.isActive = false;
         this.isStart = false;
         this.isEnd = false;
