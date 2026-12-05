@@ -16,3 +16,7 @@ Code: https://github.com/leweyg/temple_world/
 - Mind: typescript for world, time, space, controls, space, and self reflection.
 - Wisdom: either idles or smoothly animates with touch to preserve mobile battery.
 - Bliss: an about page describes spatial and spiritual themes for the Temple World.
+
+## CC0 Assets From:
+
+https://opengameart.org/content/animated-fire
