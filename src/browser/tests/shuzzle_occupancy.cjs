@@ -4,7 +4,17 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const THREE = require('three');
-const context = vm.createContext({ THREE, console });
+// Geometry/material checks use real Three.js; only image I/O is stubbed in Node.
+const loadedTextures = [];
+class TestTextureLoader {
+    load(url) {
+        const texture = new THREE.Texture();
+        texture.name = url;
+        loadedTextures.push(texture);
+        return texture;
+    }
+}
+const context = vm.createContext({ THREE: {...THREE, TextureLoader: TestTextureLoader}, console });
 for (const file of ['code/resource_tree', 'fields/temple_field',
     'spaces/east/altars/space_altar_shuzzle_block', 'spaces/east/altars/space_altar_shuzzle']) {
     const code = fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
@@ -297,3 +307,26 @@ magneticBlock.updateVisualSnapAnimation({timeVirtualCurrent: 103, dt: 1});
 magneticBlock.updateVisualSnapAnimation({timeVirtualCurrent: 104, dt: 1});
 assert.equal(magneticBlock.mesh.position.length(), 0, 'released blocks settle without pulsing');
 console.log('PASS: sine attraction pulse, no drift, no idle-frame requests and exact release');
+
+// Every face has usable UVs, including sides; all focus states keep both maps.
+assert.equal(loadedTextures.length, 2, 'texture assets are shared across all blocks');
+for (const block of game.blocks) {
+    for (const material of [block.matDefault, block.matCentered, block.matHeld]) {
+        assert(material.isMeshStandardMaterial);
+        assert(material.map.name.endsWith('/ground_02.jpg'));
+        assert(material.normalMap.name.endsWith('/ground_02_normal.jpg'));
+        assert.equal(material.map.colorSpace, THREE.SRGBColorSpace);
+        assert.equal(material.normalMap.colorSpace, THREE.NoColorSpace);
+    }
+    const uv = block.mesh.geometry.getAttribute('uv');
+    assert.equal(uv.count, block.mesh.geometry.getAttribute('position').count);
+    for (let i = 0; i < uv.count; i += 3) {
+        const area = (uv.getX(i + 1) - uv.getX(i)) * (uv.getY(i + 2) - uv.getY(i))
+            - (uv.getY(i + 1) - uv.getY(i)) * (uv.getX(i + 2) - uv.getX(i));
+        assert(Math.abs(area) > 0, 'normal mapping has nondegenerate UVs on every triangle');
+    }
+    assert.equal(block.matDefault.color.getHex(), 0x8fdb80);
+    assert.equal(block.matCentered.color.getHex(), 0xffffff);
+    assert.equal(block.matHeld.color.getHex(), 0x809fff);
+}
+console.log('PASS: tiled UVs, shared color/normal textures, smooth material and focus tints');

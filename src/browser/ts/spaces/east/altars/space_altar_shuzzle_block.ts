@@ -12,6 +12,21 @@ class SpaceAltarShuzzleBlockType extends ResourceType {
 const shuzzleBlockType = new SpaceAltarShuzzleBlockType();
 
 class SpaceAltarShuzzleBlock extends TempleFieldBase {
+    private static tileMap: THREE.Texture;
+    private static tileNormalMap: THREE.Texture;
+
+    private static loadTileTextures() {
+        if (this.tileMap) return;
+        const loader = new THREE.TextureLoader();
+        this.tileMap = loader.load('content/images/textures/tiles/ground_02.jpg');
+        this.tileMap.colorSpace = THREE.SRGBColorSpace;
+        this.tileNormalMap = loader.load('content/images/textures/tiles/ground_02_normal.jpg');
+        this.tileNormalMap.colorSpace = THREE.NoColorSpace;
+        for (const texture of [this.tileMap, this.tileNormalMap]) {
+            texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        }
+    }
+
     sceneRoot: THREE.Group;
     voxelCenters: THREE.Vector3[] = [];
     isHeld: boolean = false;
@@ -62,10 +77,18 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         this.is_focusable = true;
         this.resourceParent.resourceAddChild(this);
 
-        // Create materials for different focus states
-        this.matDefault = new THREE.MeshToonMaterial({ color: 0x00FF00 });
-        this.matCentered = new THREE.MeshToonMaterial({ color: 0xccCCcc });
-        this.matHeld = new THREE.MeshToonMaterial({ color: 0x0000FF });
+        // Share both texture maps across stronger green/blue focus-state tints.
+        SpaceAltarShuzzleBlock.loadTileTextures();
+        const surface = {
+            map: SpaceAltarShuzzleBlock.tileMap,
+            normalMap: SpaceAltarShuzzleBlock.tileNormalMap,
+            normalScale: new THREE.Vector2(0.6, 0.6),
+            roughness: 0.75,
+            metalness: 0,
+        };
+        this.matDefault = new THREE.MeshStandardMaterial({ ...surface, color: 0x8fdb80 });
+        this.matCentered = new THREE.MeshStandardMaterial({ ...surface, color: 0xffffff });
+        this.matHeld = new THREE.MeshStandardMaterial({ ...surface, color: 0x809fff });
 
         this.sceneRoot = new THREE.Group();
         this.sceneRoot.name = blockName;
@@ -242,6 +265,22 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         const geo = new THREE.BufferGeometry();
         geo.setFromPoints(points);
         geo.computeVertexNormals();
+        // Box-project each face in block-local space: one tile per voxel.
+        // Keep UVs fixed to the mesh as the block moves and rotates.
+        const normals = geo.getAttribute('normal');
+        const uvs: number[] = [];
+        for (let i = 0; i < points.length; i++) {
+            const point = points[i];
+            const nx = normals.getX(i), ny = normals.getY(i), nz = normals.getZ(i);
+            if (Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz)) {
+                uvs.push(-Math.sign(nx) * point.z + 0.5, point.y + 0.5);
+            } else if (Math.abs(ny) >= Math.abs(nz)) {
+                uvs.push(point.x + 0.5, -Math.sign(ny) * point.z + 0.5);
+            } else {
+                uvs.push(Math.sign(nz) * point.x + 0.5, point.y + 0.5);
+            }
+        }
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         geo.computeBoundingSphere();
         const mesh = new THREE.Mesh(geo, this.matDefault);
         mesh.geometry = geo;

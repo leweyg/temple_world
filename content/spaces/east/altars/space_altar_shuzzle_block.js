@@ -13,6 +13,17 @@ var __extends = (this && this.__extends) || (function () {
         d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
     };
 })();
+var __assign = (this && this.__assign) || function () {
+    __assign = Object.assign || function(t) {
+        for (var s, i = 1, n = arguments.length; i < n; i++) {
+            s = arguments[i];
+            for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p))
+                t[p] = s[p];
+        }
+        return t;
+    };
+    return __assign.apply(this, arguments);
+};
 import * as THREE from 'three';
 import { TempleFieldBase } from '../../../fields/temple_field.js';
 import { ResourceData, ResourceInstance, ResourceType } from '../../../code/resource_tree.js';
@@ -66,10 +77,18 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         _this.visualSnapZeroPos = new THREE.Vector3();
         _this.is_focusable = true;
         _this.resourceParent.resourceAddChild(_this);
-        // Create materials for different focus states
-        _this.matDefault = new THREE.MeshToonMaterial({ color: 0x00FF00 });
-        _this.matCentered = new THREE.MeshToonMaterial({ color: 0xccCCcc });
-        _this.matHeld = new THREE.MeshToonMaterial({ color: 0x0000FF });
+        // Share both texture maps across stronger green/blue focus-state tints.
+        SpaceAltarShuzzleBlock.loadTileTextures();
+        var surface = {
+            map: SpaceAltarShuzzleBlock.tileMap,
+            normalMap: SpaceAltarShuzzleBlock.tileNormalMap,
+            normalScale: new THREE.Vector2(0.6, 0.6),
+            roughness: 0.75,
+            metalness: 0,
+        };
+        _this.matDefault = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0x8fdb80 }));
+        _this.matCentered = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0xffffff }));
+        _this.matHeld = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0x809fff }));
         _this.sceneRoot = new THREE.Group();
         _this.sceneRoot.name = blockName;
         sceneParent.add(_this.sceneRoot);
@@ -89,6 +108,19 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         _this.state_loaded_latest = resData;
         return _this;
     }
+    SpaceAltarShuzzleBlock.loadTileTextures = function () {
+        if (this.tileMap)
+            return;
+        var loader = new THREE.TextureLoader();
+        this.tileMap = loader.load('content/images/textures/tiles/ground_02.jpg');
+        this.tileMap.colorSpace = THREE.SRGBColorSpace;
+        this.tileNormalMap = loader.load('content/images/textures/tiles/ground_02_normal.jpg');
+        this.tileNormalMap.colorSpace = THREE.NoColorSpace;
+        for (var _i = 0, _a = [this.tileMap, this.tileNormalMap]; _i < _a.length; _i++) {
+            var texture = _a[_i];
+            texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        }
+    };
     SpaceAltarShuzzleBlock.prototype.applyPositionDelta = function (delta, isPush, startTime) {
         if (isPush === void 0) { isPush = false; }
         this.captureVisualWorldTransform();
@@ -230,6 +262,24 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         var geo = new THREE.BufferGeometry();
         geo.setFromPoints(points);
         geo.computeVertexNormals();
+        // Box-project each face in block-local space: one tile per voxel.
+        // Keep UVs fixed to the mesh as the block moves and rotates.
+        var normals = geo.getAttribute('normal');
+        var uvs = [];
+        for (var i = 0; i < points.length; i++) {
+            var point = points[i];
+            var nx = normals.getX(i), ny = normals.getY(i), nz = normals.getZ(i);
+            if (Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz)) {
+                uvs.push(-Math.sign(nx) * point.z + 0.5, point.y + 0.5);
+            }
+            else if (Math.abs(ny) >= Math.abs(nz)) {
+                uvs.push(point.x + 0.5, -Math.sign(ny) * point.z + 0.5);
+            }
+            else {
+                uvs.push(Math.sign(nz) * point.x + 0.5, point.y + 0.5);
+            }
+        }
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         geo.computeBoundingSphere();
         var mesh = new THREE.Mesh(geo, this.matDefault);
         mesh.geometry = geo;
