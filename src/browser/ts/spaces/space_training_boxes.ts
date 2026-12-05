@@ -6,6 +6,7 @@ import { ResourceTree } from '../code/resource_tree.js';
 class SpaceTrainingBoxes {
     res : ResourceTree;
     prim : TempleFieldPrimeShape;
+    private positioned = false;
 
     constructor(sceneParent:THREE.Object3D, resParent:ResourceTree) {
         this.res = resParent.subResourceSceneClean("SpaceTrainingBoxes",sceneParent);
@@ -18,10 +19,21 @@ class SpaceTrainingBoxes {
                 shape.parent?.updateWorldMatrix(true, false);
                 shape.parent?.worldToLocal(center);
                 shape.position.copy(center);
+                this.positioned = true;
                 ResourceTree.RequestUpdate();
             });
     }
 
+    offeringTargetWorld(): THREE.Vector3 | null {
+        if (!this.positioned) return null;
+        const plate = this.prim.latestInstance()?.asObject3D() as THREE.Mesh | undefined;
+        if (!plate) return null;
+        plate.geometry.computeBoundingBox();
+        const bounds = plate.geometry.boundingBox!;
+        const target = bounds.getCenter(new THREE.Vector3());
+        target.y = bounds.max.y;
+        return plate.localToWorld(target);
+    }
 
 }
 

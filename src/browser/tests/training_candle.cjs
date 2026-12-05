@@ -16,9 +16,9 @@ class TestTextureLoader {
         return texture;
     }
 }
-const context = vm.createContext({THREE: {...THREE, TextureLoader: TestTextureLoader}, console,
+const context = vm.createContext({document: {getElementById() {return null;}}, THREE: {...THREE, TextureLoader: TestTextureLoader}, console,
     fetch: async url => {assert(url.endsWith('blue_5_atlas.json')); return {json: async () => atlas};}});
-for (const file of ['code/resource_tree', 'fields/temple_field', 'spaces/space_training_candle', 'reflect/temple_reflection_text']) {
+for (const file of ['code/resource_tree', 'fields/temple_field', 'spaces/space_training_candle', 'reflect/temple_reflection_text', 'avatar/temple_controls_overlay', 'avatar/temple_avatar_controls']) {
     vm.runInContext(fs.readFileSync(path.join(base, 'content', file + '.js'), 'utf8')
         .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, ''), context);
 }
@@ -34,8 +34,10 @@ const parent = new THREE.Group();
 parent.position.set(2, 0, -1); // Placement must work under transformed resource parents.
 world.worldScene.add(parent);
 context.world = world; context.parent = parent;
+const trainingTarget = new THREE.Vector3(3.37, 0.075, 5.19);
+context.offeringTargetWorld = () => trainingTarget.clone();
 (async () => {
-    const candle = vm.runInContext('new SpaceTrainingCandle(parent, new ResourceTree(), world)', context);
+    const candle = vm.runInContext('new SpaceTrainingCandle(parent, new ResourceTree(), world, offeringTargetWorld)', context);
     await candle.assetsReady;
     imageLoads.shift()();
     assert(candle.isLit && candle.light.visible);
@@ -44,8 +46,34 @@ context.world = world; context.parent = parent;
     const step = seconds => {world.time.timeVirtualCurrent = seconds; for (const fn of callbacks) fn(world.time);};
     step(100);
     const center = candle.sceneRoot.getWorldPosition(new THREE.Vector3());
-    const expected = world.avatar.pose.bodyPos.clone().addScaledVector(world.avatar.pose.bodyFacing, 3);
-    assert(center.distanceTo(expected) < 1e-10, 'plate starts three units directly ahead of spawn');
+    const avatarOrigin = world.avatar.pose.bodyPos;
+    const radius = Math.hypot(trainingTarget.x - avatarOrigin.x, trainingTarget.z - avatarOrigin.z);
+    const expected = avatarOrigin.clone().addScaledVector(world.avatar.pose.bodyFacing, radius);
+    expected.y = trainingTarget.y;
+    assert(center.distanceTo(expected) < 1e-10, 'offering starts directly ahead on the training plate arc');
+    assert(Math.abs(center.distanceTo(avatarOrigin) - trainingTarget.distanceTo(avatarOrigin)) < 1e-10);
+    const start = center.clone().sub(avatarOrigin);
+    const end = trainingTarget.clone().sub(avatarOrigin);
+    const angle = Math.atan2(end.x, end.z) - Math.atan2(start.x, start.z);
+    const landed = start.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), angle).add(avatarOrigin);
+    assert(landed.distanceTo(trainingTarget) < 1e-10, 'turning in place alone reaches the top center');
+    // Verify the actual carry/look control at the spawn camera's nonzero pitch.
+    world.avatar.scene = new THREE.Group();
+    world.avatar.scene.position.copy(avatarOrigin);
+    world.worldScene.add(world.avatar.scene);
+    world.avatar.pose.viewFacing = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(
+        THREE.MathUtils.degToRad(5.9), THREE.MathUtils.degToRad(0.6), 0, 'YXZ'));
+    world.avatar.pose.adjustCameraForViewFacing = () => {};
+    world.avatar.focus = {heldScene: () => candle.sceneRoot};
+    world.avatar.world = world;
+    const controls = vm.runInContext('new TempleAvatarControls(world.avatar, {isControllerGroup: true, listenControllerEvent() {}})', context);
+    const originalLocalPosition = candle.sceneRoot.position.clone();
+    controls.onUseControl_LookOrAim({isRelativeLook: true, rawDelta: {x: -angle / 0.002, y: 0}}, null, false);
+    assert(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).distanceTo(trainingTarget) < 1e-8,
+        'real horizontal-look control lands on plate with no player movement or lift');
+    assert(world.avatar.scene.position.equals(avatarOrigin));
+    candle.sceneRoot.position.copy(originalLocalPosition);
+
     assert.equal(candle.isGridSnappable, undefined);
     assert(candle.is_focusable);
     assert.equal(candle.latestInstance().asObject3D(), candle.sceneRoot);

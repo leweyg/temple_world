@@ -36,7 +36,8 @@ class SpaceTrainingCandle extends TempleFieldBase {
     private geometries: THREE.BufferGeometry[] = [];
     readonly assetsReady: Promise<void>;
 
-    constructor(sceneParent: THREE.Object3D, resourceParent: ResourceTree, private world: TempleWorld) {
+    constructor(sceneParent: THREE.Object3D, resourceParent: ResourceTree, private world: TempleWorld,
+        private offeringTargetWorld: () => THREE.Vector3 | null) {
         super('SpaceTrainingCandle', resourceParent, new TrainingCandleType());
         resourceParent.resourceAddChild(this);
         this.is_focusable = true;
@@ -101,10 +102,17 @@ class SpaceTrainingCandle extends TempleFieldBase {
     updateFromTime(time: TempleTime) {
         if (this.disposed || this.world.isSpawnLoading || !this.world.avatar) return;
         if (!this.placed) {
+            const target = this.offeringTargetWorld();
+            if (!target) return; // The training plate may still be loading.
             const pose = this.world.avatar.pose;
-            const ahead = pose.bodyFacing.clone().setY(0).normalize();
-            const position = pose.bodyPos.clone().addScaledVector(ahead, 3);
-            this.world.worldScene.localToWorld(position);
+            const origin = this.world.worldScene.localToWorld(pose.bodyPos.clone());
+            const ahead = pose.bodyFacing.clone().transformDirection(this.world.worldScene.matrixWorld)
+                .setY(0).normalize();
+            // Same horizontal radius and height as the plate's top center:
+            // turning around the avatar can carry the offering onto the plate.
+            const radius = Math.hypot(target.x - origin.x, target.z - origin.z);
+            const position = origin.clone().addScaledVector(ahead, radius);
+            position.y = target.y;
             this.sceneRoot.parent?.updateWorldMatrix(true, false);
             this.sceneRoot.parent?.worldToLocal(position);
             this.sceneRoot.position.copy(position);

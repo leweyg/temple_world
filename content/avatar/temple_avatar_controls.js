@@ -534,12 +534,13 @@ var TempleAvatarControls = /** @class */ (function () {
         nxtFacing.setY(facingY);
         nxtFacing.normalize();
         var deltaQuat = this._tqFacing;
-        deltaQuat.setFromUnitVectors(prevFacing, nxtFacing);
-        var deltaQuatFlat = this._tqFlatFacing;
-        var nextFacingFlat = this._tv2;
-        nextFacingFlat.copy(nxtFacing);
-        nextFacingFlat.setY(prevFacing.y);
-        deltaQuatFlat.setFromUnitVectors(prevFacing, nxtFacing);
+        // Compare complete upright view frames, not just forward vectors.
+        // A yaw turn then stays horizontal even when the camera is pitched.
+        var zero = this._tv3.set(0, 0, 0);
+        this._tm1.lookAt(zero, prevFacing, this._tvUp);
+        var inversePreviousView = this._tqFlatFacing.setFromRotationMatrix(this._tm1).invert();
+        this._tm1.lookAt(zero, nxtFacing, this._tvUp);
+        deltaQuat.setFromRotationMatrix(this._tm1).multiply(inversePreviousView);
         this.avatar.pose.viewFacing.copy(nxtFacing);
         this.avatar.pose.adjustCameraForViewFacing();
         this.avatar.pose.viewFovScale = isAim ? ControlSettings.aimZoomScalar : 1.0;
@@ -549,9 +550,8 @@ var TempleAvatarControls = /** @class */ (function () {
         }
         var heldScene = this.avatar.focus.heldScene();
         if (heldScene) {
-            //heldScene.applyQuaternion(deltaQuatFlat);
             var heldOffset = this._tv1;
-            var rotateOriginWorld = this.avatar.scene.position;
+            var rotateOriginWorld = this.avatar.scene.getWorldPosition(this._tv4);
             heldOffset.copy(heldScene.position);
             (_a = heldScene.parent) === null || _a === void 0 ? void 0 : _a.localToWorld(heldOffset);
             heldOffset.sub(rotateOriginWorld);

@@ -65,9 +65,10 @@ var TrainingCandleType = /** @class */ (function (_super) {
 }(ResourceType));
 var SpaceTrainingCandle = /** @class */ (function (_super) {
     __extends(SpaceTrainingCandle, _super);
-    function SpaceTrainingCandle(sceneParent, resourceParent, world) {
+    function SpaceTrainingCandle(sceneParent, resourceParent, world, offeringTargetWorld) {
         var _this = _super.call(this, 'SpaceTrainingCandle', resourceParent, new TrainingCandleType()) || this;
         _this.world = world;
+        _this.offeringTargetWorld = offeringTargetWorld;
         _this.sceneRoot = new THREE.Group();
         _this.plateMaterial = new THREE.MeshStandardMaterial({ color: 0xe0c99e, metalness: 0.55, roughness: 0.4 });
         _this.flameMaterial = new THREE.SpriteMaterial({
@@ -158,10 +159,18 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         if (this.disposed || this.world.isSpawnLoading || !this.world.avatar)
             return;
         if (!this.placed) {
+            var target = this.offeringTargetWorld();
+            if (!target)
+                return; // The training plate may still be loading.
             var pose = this.world.avatar.pose;
-            var ahead = pose.bodyFacing.clone().setY(0).normalize();
-            var position = pose.bodyPos.clone().addScaledVector(ahead, 3);
-            this.world.worldScene.localToWorld(position);
+            var origin_1 = this.world.worldScene.localToWorld(pose.bodyPos.clone());
+            var ahead = pose.bodyFacing.clone().transformDirection(this.world.worldScene.matrixWorld)
+                .setY(0).normalize();
+            // Same horizontal radius and height as the plate's top center:
+            // turning around the avatar can carry the offering onto the plate.
+            var radius = Math.hypot(target.x - origin_1.x, target.z - origin_1.z);
+            var position = origin_1.clone().addScaledVector(ahead, radius);
+            position.y = target.y;
             (_a = this.sceneRoot.parent) === null || _a === void 0 ? void 0 : _a.updateWorldMatrix(true, false);
             (_b = this.sceneRoot.parent) === null || _b === void 0 ? void 0 : _b.worldToLocal(position);
             this.sceneRoot.position.copy(position);

@@ -17,6 +17,7 @@ class TempleSpace {
     levels:ResourceTree;
     resources:ResourceTree;
     lights : TempleLights;
+    trainingBoxes: SpaceTrainingBoxes | null = null;
 
     constructor(world:TempleWorld) {
         this.world = world;
@@ -36,10 +37,11 @@ class TempleSpace {
             new TempleSpaceKalaChakra(k);
         }, true);
         this.registerLevelByCallback("TrainingBoxes", k => {
-            new SpaceTrainingBoxes(k, this.resources);
+            this.trainingBoxes = new SpaceTrainingBoxes(k, this.resources);
         }, true);
         this.registerLevelByCallback("SpaceTrainingCandle", (k, resource) => {
-            new SpaceTrainingCandle(k, resource, world);
+            new SpaceTrainingCandle(k, resource, world,
+                () => this.trainingBoxes?.offeringTargetWorld() ?? null);
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", k => {
             new SpaceEastAltar0(k, this.resources);

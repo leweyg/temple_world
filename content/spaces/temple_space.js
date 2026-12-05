@@ -10,6 +10,7 @@ import { SpaceEastAltar0 } from './east/altars/space_east_altar_0.js';
 var TempleSpace = /** @class */ (function () {
     function TempleSpace(world) {
         var _this_1 = this;
+        this.trainingBoxes = null;
         this.world = world;
         this.scene = new THREE.Group();
         this.scene.name = "TempleSpace";
@@ -26,10 +27,10 @@ var TempleSpace = /** @class */ (function () {
             new TempleSpaceKalaChakra(k);
         }, true);
         this.registerLevelByCallback("TrainingBoxes", function (k) {
-            new SpaceTrainingBoxes(k, _this_1.resources);
+            _this_1.trainingBoxes = new SpaceTrainingBoxes(k, _this_1.resources);
         }, true);
         this.registerLevelByCallback("SpaceTrainingCandle", function (k, resource) {
-            new SpaceTrainingCandle(k, resource, world);
+            new SpaceTrainingCandle(k, resource, world, function () { var _a, _b; return (_b = (_a = _this_1.trainingBoxes) === null || _a === void 0 ? void 0 : _a.offeringTargetWorld()) !== null && _b !== void 0 ? _b : null; });
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", function (k) {
             new SpaceEastAltar0(k, _this_1.resources);
