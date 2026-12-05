@@ -485,7 +485,7 @@ class TempleAvatarControls {
         }
         tv2.copy(tv1);
         const baseSpeed = isFly ? ControlSettings.speedFly : ControlSettings.speedWalk
-        tv1.multiplyScalar(baseSpeed * time.dt * (control.isKeyboard ? 4 : 1));
+        tv1.multiplyScalar(baseSpeed * time.dt * (control.isKeyboard ? (isFly ? 4 : 5) : 1));
         const minToTurn = 0.1;
         if (motion > minToTurn) {
             this.avatar.pose.bodyPos.add(tv1);

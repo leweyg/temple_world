@@ -85,7 +85,7 @@ function setup() {
     speedScroll.unitCurrent.copy(keyboard.unitCurrent);
     assert.equal(speedScroll.isKeyboard, false);
     speed.avatarControls.onUseControl_WalkOrFly(speedScroll, {dt: 1}, false);
-    assert.equal(keyboardDistance, bodyPosition.length() * 4, 'keyboard speed is quadrupled without changing scroll speed');
+    assert.equal(keyboardDistance, bodyPosition.length() * 5, 'keyboard walking is five units per second without changing scroll speed');
     speedScroll.isKeyboard = true; speedScroll.resetStream();
     assert.equal(speedScroll.isKeyboard, false, 'pooled stream does not retain keyboard multiplier');
     const learned = setup();
