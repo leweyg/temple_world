@@ -11,7 +11,10 @@ var TempleAvatarPose = /** @class */ (function () {
         this.viewFovScale = 1.0;
         this.viewRoll = 0;
         this.viewFovBase = 40;
-        this.viewFovRate = 12.5;
+        this.viewFovDuration = 1.8;
+        this.viewFovTarget = null;
+        this.viewFovStart = 40;
+        this.viewFovElapsed = 0;
         this._cv1 = new THREE.Vector3();
         this._tv1 = new THREE.Vector3();
         this._tv2 = new THREE.Vector3();
@@ -88,7 +91,18 @@ var TempleAvatarPose = /** @class */ (function () {
         camScene.rotateZ(this.viewRoll);
         var nextFov = this.viewFovBase * this.viewFovScale;
         var camRaw = camScene;
-        camRaw.fov = time.fadeFloatRealTime(camRaw.fov, nextFov, this.viewFovRate);
+        if (this.viewFovTarget !== nextFov) {
+            this.viewFovStart = camRaw.fov;
+            this.viewFovTarget = nextFov;
+            this.viewFovElapsed = 0;
+        }
+        this.viewFovElapsed += Math.max(0, time.realDt);
+        var zoomT = Math.min(1, this.viewFovElapsed / this.viewFovDuration);
+        // Symmetric smoothstep: gently accelerate, then settle without a hard stop.
+        var zoomEase = zoomT * zoomT * (3 - 2 * zoomT);
+        camRaw.fov = THREE.MathUtils.lerp(this.viewFovStart, nextFov, zoomEase);
+        if (zoomT < 1 && this.viewFovStart !== nextFov)
+            time.requestUpdate();
         camRaw.updateProjectionMatrix();
         view.postCameraMoved();
     };

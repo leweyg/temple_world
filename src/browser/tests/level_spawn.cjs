@@ -16,7 +16,7 @@ const avatar = {scene: new THREE.Group(), controls: {controlSpace: new THREE.Gro
     view: {cameraThree: camera, postCameraMoved() {}}};
 context.avatar = avatar;
 const pose = vm.runInContext('new TempleAvatarPose(avatar)', context);
-const time = {fadeFloatRealTime: (_, next) => next};
+const time = {realDt: 1 / 60, requestUpdate() {}};
 pose.applySpawn(spawn);
 for (let frame = 0; frame < 3; frame++) {
     pose.applyToAvatarAll(time);
@@ -33,6 +33,29 @@ assert(pose.bodyPos.equals(before), 'invalid resource leaves the current pose un
 pose.bodyPos.x += 1;
 pose.applyToAvatarAll(time);
 assert(Math.abs(camera.position.x - 1.177) < 1e-10, 'camera still follows normal movement');
+
+// Focus zoom eases symmetrically and lands exactly at both endpoints.
+camera.fov = 40;
+pose.viewFovScale = 0.61;
+const zoomTime = {realDt: 0, requestUpdate() {}};
+pose.applyToCamera(zoomTime);
+assert.equal(camera.fov, 40, 'changing zoom targets starts from the current FOV');
+zoomTime.realDt = pose.viewFovDuration / 4;
+pose.applyToCamera(zoomTime); const firstQuarter = camera.fov;
+pose.applyToCamera(zoomTime); const midpoint = camera.fov;
+pose.applyToCamera(zoomTime); const thirdQuarter = camera.fov;
+pose.applyToCamera(zoomTime);
+assert(Math.abs(midpoint - (40 + 24.4) / 2) < 1e-10);
+assert(Math.abs((40 - firstQuarter) - (thirdQuarter - 24.4)) < 1e-10,
+    'ease-in and ease-out have equal gentle slopes');
+assert(Math.abs(camera.fov - 24.4) < 1e-10);
+pose.viewFovScale = 1;
+zoomTime.realDt = 0;
+pose.applyToCamera(zoomTime);
+assert(Math.abs(camera.fov - 24.4) < 1e-10, 'zoom-out does not jump');
+zoomTime.realDt = pose.viewFovDuration;
+pose.applyToCamera(zoomTime);
+assert.equal(camera.fov, 40);
 
 (async () => {
     // Test resource-driven loading independently from constructing the full world.

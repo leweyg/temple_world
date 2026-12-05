@@ -19,7 +19,10 @@ class TempleAvatarPose {
     viewFovScale = 1.0;
     viewRoll = 0;
     viewFovBase = 40;
-    viewFovRate = 12.5;
+    viewFovDuration = 1.8;
+    private viewFovTarget: number | null = null;
+    private viewFovStart = 40;
+    private viewFovElapsed = 0;
 
     constructor(public avatar : TempleAvatar) {
         this.viewFacing.normalize();
@@ -105,7 +108,17 @@ class TempleAvatarPose {
 
         const nextFov = this.viewFovBase * this.viewFovScale;
         const camRaw = camScene as any;
-        camRaw.fov = time.fadeFloatRealTime( camRaw.fov, nextFov, this.viewFovRate );
+        if (this.viewFovTarget !== nextFov) {
+            this.viewFovStart = camRaw.fov;
+            this.viewFovTarget = nextFov;
+            this.viewFovElapsed = 0;
+        }
+        this.viewFovElapsed += Math.max(0, time.realDt);
+        const zoomT = Math.min(1, this.viewFovElapsed / this.viewFovDuration);
+        // Symmetric smoothstep: gently accelerate, then settle without a hard stop.
+        const zoomEase = zoomT * zoomT * (3 - 2 * zoomT);
+        camRaw.fov = THREE.MathUtils.lerp(this.viewFovStart, nextFov, zoomEase);
+        if (zoomT < 1 && this.viewFovStart !== nextFov) time.requestUpdate();
         camRaw.updateProjectionMatrix();
 
         view.postCameraMoved();
