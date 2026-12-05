@@ -87,6 +87,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.brightness = 1;
         _this.isHeld = false;
         _this.isCentered = false;
+        _this.isNearTarget = false;
         _this.focusScaleFrom = 1;
         _this.focusScaleTarget = 1;
         _this.focusScaleStarted = 0;
@@ -354,10 +355,14 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         velocity.addScaledVector(momentum, -omega * dt).multiplyScalar(decay);
     };
     SpaceTrainingCandle.prototype.updateFlameOpacity = function () {
-        var interactionOpacity = this.is_focusable ? (this.isHeld ? 0.9 : this.isCentered ? 0.7 : 0.5) : 1;
-        // Opacity responds earlier and more strongly than the linear size reduction.
-        var opacity = interactionOpacity * (1 - 0.65 * Math.sqrt(this.flameMotionAmount));
+        var opacity = this.is_focusable ? (this.isNearTarget ? 0.9 : 0.5) : 1;
         this.flameMaterial.opacity = opacity * this.flameOpacityFlicker * this.brightness;
+    };
+    SpaceTrainingCandle.prototype.setNearTarget = function (nearby) {
+        if (nearby === this.isNearTarget)
+            return;
+        this.isNearTarget = nearby;
+        this.updateFlameOpacity();
     };
     SpaceTrainingCandle.prototype.setBrightness = function (brightness) {
         this.brightness = THREE.MathUtils.clamp(brightness, 0, 1);

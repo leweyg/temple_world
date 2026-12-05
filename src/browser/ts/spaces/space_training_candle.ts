@@ -49,6 +49,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
     brightness = 1;
     isHeld = false;
     private isCentered = false;
+    private isNearTarget = false;
     private focusScaleFrom = 1;
     private focusScaleTarget = 1;
     private focusScaleStarted = 0;
@@ -313,10 +314,14 @@ class SpaceTrainingCandle extends TempleFieldBase {
     }
 
     private updateFlameOpacity() {
-        const interactionOpacity = this.is_focusable ? (this.isHeld ? 0.9 : this.isCentered ? 0.7 : 0.5) : 1;
-        // Opacity responds earlier and more strongly than the linear size reduction.
-        const opacity = interactionOpacity * (1 - 0.65 * Math.sqrt(this.flameMotionAmount));
+        const opacity = this.is_focusable ? (this.isNearTarget ? 0.9 : 0.5) : 1;
         this.flameMaterial.opacity = opacity * this.flameOpacityFlicker * this.brightness;
+    }
+
+    setNearTarget(nearby: boolean) {
+        if (nearby === this.isNearTarget) return;
+        this.isNearTarget = nearby;
+        this.updateFlameOpacity();
     }
 
     setBrightness(brightness: number) {

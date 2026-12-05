@@ -80,6 +80,7 @@ var TempleSpace = /** @class */ (function () {
         var nearby = (_b = (_a = this.trainingBoxes) === null || _a === void 0 ? void 0 : _a.updateOfferingHighlight((offering === null || offering === void 0 ? void 0 : offering.isLit) ? offering.sceneRoot : null)) !== null && _b !== void 0 ? _b : false;
         var changed = nearby !== this.offeringNearby;
         this.offeringNearby = nearby;
+        offering === null || offering === void 0 ? void 0 : offering.setNearTarget(nearby);
         (_c = this.pyramidCandle) === null || _c === void 0 ? void 0 : _c.setFlameRaised(nearby);
         var brightness = this.offeringCompleted && nearby ? 1 : 0.5;
         if (this.pyramidCandle && this.pyramidCandle.brightness !== brightness) {

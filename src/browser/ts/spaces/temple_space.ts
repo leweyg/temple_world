@@ -90,6 +90,7 @@ class TempleSpace {
         const nearby = this.trainingBoxes?.updateOfferingHighlight(offering?.isLit ? offering.sceneRoot : null) ?? false;
         const changed = nearby !== this.offeringNearby;
         this.offeringNearby = nearby;
+        offering?.setNearTarget(nearby);
         this.pyramidCandle?.setFlameRaised(nearby);
         const brightness = this.offeringCompleted && nearby ? 1 : 0.5;
         if (this.pyramidCandle && this.pyramidCandle.brightness !== brightness) {
