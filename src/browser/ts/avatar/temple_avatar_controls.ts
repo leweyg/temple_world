@@ -133,7 +133,7 @@ class TempleAvatarControls {
         // Add only this frame's lift, preserving any altitude gained while flying.
         this.avatar.pose.bodyPos.y += delta;
         const held = this.avatar.focus.heldScene();
-        if (held) {
+        if (held && !held.userData.field?.isOrbitAnchor) {
             this._tv1.set(0, delta, 0);
             this.convertWorldDeltaToHeldParentLocal(held, this._tv1, this._tv3);
             held.position.add(this._tv3);
@@ -218,6 +218,7 @@ class TempleAvatarControls {
     }
 
     startHeldObjectRotationAnimation(held: THREE.Object3D, targetQuat: THREE.Quaternion, startTime: number) {
+        if (held.userData.field?.isOrbitAnchor) return;
         this._rotationAnimatedObject = held;
         this._rotationAnimStartQuat.copy(held.quaternion);
         this._targetRotationForHeldObject.copy(targetQuat);
@@ -226,6 +227,7 @@ class TempleAvatarControls {
     }
 
     startHeldObjectPositionAnimation(held: THREE.Object3D, targetPos: THREE.Vector3, startTime: number) {
+        if (held.userData.field?.isOrbitAnchor) return;
         this._positionAnimatedObject = held;
         this._positionAnimStartPos.copy(held.position);
         this._targetPositionForHeldObject.copy(targetPos);
@@ -490,7 +492,7 @@ class TempleAvatarControls {
         if (motion > minToTurn) {
             this.avatar.pose.bodyPos.add(tv1);
             const heldScene = this.avatar.focus.heldScene();
-            if (heldScene) {
+            if (heldScene && !heldScene.userData.field?.isOrbitAnchor) {
                 tv3.copy(tv1);
                 if (heldScene.parent) {
                     tm1.extractRotation(heldScene.parent.matrixWorld).invert();
@@ -596,6 +598,10 @@ class TempleAvatarControls {
         }
         const heldScene = this.avatar.focus.heldScene();
         if (heldScene) {
+            if (heldScene.userData.field?.isOrbitAnchor) {
+                this.avatar.pose.orbitViewAround(heldScene, deltaQuat);
+                return;
+            }
             const heldOffset = this._tv1;
             const rotateOriginWorld = this.avatar.scene.getWorldPosition(this._tv4);
             heldOffset.copy(heldScene.position);
@@ -628,6 +634,10 @@ class TempleAvatarControls {
         const held = this.avatar.focus.heldScene();
         if (!held) {
             this.rotationDragMotion.delete(control);
+            return;
+        }
+        if (held.userData.field?.isOrbitAnchor) {
+            this.onUseControl_LookOrAim({...control, isRelativeLook: true} as ControllerStream, null, false);
             return;
         }
         time = this.avatar.world.time;
@@ -755,6 +765,7 @@ class TempleAvatarControls {
             console.log("No held scene for pushing.");
             return;
         }
+        if (held.userData.field?.isOrbitAnchor) return;
 
         // Discrete push motion based on the camera-relative control direction rotated into world space.
         const controlWorld = this._tv1;

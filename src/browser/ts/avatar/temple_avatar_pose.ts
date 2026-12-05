@@ -47,6 +47,20 @@ class TempleAvatarPose {
     cameraCollisionReleaseDuration = 0.3;
     private collisionDistance = {value: 1, velocity: 0};
     private collisionFraming = {value: 0, velocity: 0};
+    private orbitCameraPosition: THREE.Vector3 | null = null;
+    private orbitAnchor: THREE.Object3D | null = null;
+
+    orbitViewAround(anchor: THREE.Object3D, viewDelta: THREE.Quaternion) {
+        const camera = this.avatar.view.cameraThree;
+        const center = anchor.getWorldPosition(new THREE.Vector3());
+        const parentRotation = camera.parent?.getWorldQuaternion(new THREE.Quaternion()) ?? new THREE.Quaternion();
+        const worldDelta = parentRotation.clone().multiply(viewDelta).multiply(parentRotation.invert());
+        // Accumulate input events before the next frame without using a stale eye.
+        const position = this.orbitAnchor === anchor && this.orbitCameraPosition
+            ? this.orbitCameraPosition : camera.getWorldPosition(new THREE.Vector3());
+        this.orbitCameraPosition = position.sub(center).applyQuaternion(worldDelta).add(center);
+        this.orbitAnchor = anchor;
+    }
 
     constructor(public avatar : TempleAvatar) {
         this.viewFacing.normalize();
@@ -229,6 +243,19 @@ class TempleAvatarPose {
         if (collisionLimit) {
             this.limitCameraCollisionDepth(camScene, collisionLimit.origin, collisionLimit.target, collisionLimit.direction);
         }
+        if (this.orbitCameraPosition && this.avatar.focus.heldScene() === this.orbitAnchor) {
+            const desired = camScene.parent
+                ? camScene.parent.worldToLocal(this.orbitCameraPosition.clone()) : this.orbitCameraPosition;
+            const currentWorld = camScene.parent
+                ? camScene.parent.localToWorld(camScene.position.clone()) : camScene.position.clone();
+            const bodyWorld = world.worldScene.localToWorld(this.bodyPos.clone());
+            bodyWorld.add(this.orbitCameraPosition.clone().sub(currentWorld));
+            this.bodyPos.copy(world.worldScene.worldToLocal(bodyWorld));
+            this.avatar.scene.position.copy(this.bodyPos);
+            camScene.position.copy(desired);
+        }
+        this.orbitCameraPosition = null;
+        this.orbitAnchor = null;
         if (world?.worldScene) this.validateCameraClearance(camScene);
         this.previousCameraOffset = camScene.position.clone().sub(this.bodyPos);
         camRaw.updateProjectionMatrix();

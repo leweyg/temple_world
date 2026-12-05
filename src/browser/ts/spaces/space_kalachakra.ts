@@ -1,5 +1,29 @@
 import * as THREE from 'three';
-import { ResourceTree } from '../code/resource_tree.js';
+import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
+import { TempleFieldBase } from '../fields/temple_field.js';
+
+class HolographicScreenField extends TempleFieldBase {
+    override isOrbitAnchor = true;
+
+    constructor(private screen: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>, parent: ResourceTree) {
+        super(screen.name, parent, new ResourceType());
+        parent.resourceAddChild(this);
+        this.is_focusable = true;
+        const data = new ResourceData(this.resource_type, {mesh: screen}, this);
+        const instance = ResourceInstance.fromObject3D(screen, data);
+        this.state_loaded_latest = data;
+        this.state_instance_latest = instance;
+        this.state_instancer = Promise.resolve(instance);
+        screen.userData.field = this;
+        screen.userData.resInstPtr = instance;
+        this.doFocusedChanged(false, false);
+    }
+
+    override doFocusedChanged(isHeld: boolean, isCentered: boolean) {
+        this.screen.material.opacity = 0.35 * (isHeld ? 1 : isCentered ? 0.5 : 0.8);
+        ResourceTree.RequestUpdate();
+    }
+}
 
 // Original Great Pyramid dimensions, in world units (approximately metres).
 // https://www.usna.edu/Users/math/meh/_files/documents/pyr.pdf
@@ -36,7 +60,7 @@ class TempleSpaceKalaChakra {
         side: THREE.DoubleSide,
     });
 
-    constructor(parentScene: THREE.Object3D) {
+    constructor(parentScene: THREE.Object3D, private resources = new ResourceTree()) {
         this.parentScene = parentScene;
         this.scene = new THREE.Group();
         this.scene.name = "TempleSpaceKalaChakra";
@@ -163,17 +187,18 @@ class TempleSpaceKalaChakra {
         for (let edge = 0; edge < 4; edge++) {
             const angle = edge * Math.PI / 2;
             for (const offset of [-1, 1]) {
-                const screen = new THREE.Mesh(geometry, material);
+                const screen = new THREE.Mesh(geometry, material.clone());
                 screen.name = `Floor 3 holographic screen ${edge + 1}, ${offset < 0 ? 1 : 2}`;
                 screen.position.set(offset * floor.radius * 0.43, 0, floor.radius - 0.35)
                     .applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
                 screen.position.y = floor.height + 0.15 + height / 2;
                 screen.rotation.y = angle;
                 screen.userData.cameraCollision = false;
-                screen.raycast = () => {};
+                new HolographicScreenField(screen, this.resources);
                 screens.add(screen);
             }
         }
+        material.dispose();
         this.scene.add(screens);
     }
 

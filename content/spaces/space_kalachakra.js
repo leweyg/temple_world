@@ -1,3 +1,18 @@
+var __extends = (this && this.__extends) || (function () {
+    var extendStatics = function (d, b) {
+        extendStatics = Object.setPrototypeOf ||
+            ({ __proto__: [] } instanceof Array && function (d, b) { d.__proto__ = b; }) ||
+            function (d, b) { for (var p in b) if (Object.prototype.hasOwnProperty.call(b, p)) d[p] = b[p]; };
+        return extendStatics(d, b);
+    };
+    return function (d, b) {
+        if (typeof b !== "function" && b !== null)
+            throw new TypeError("Class extends value " + String(b) + " is not a constructor or null");
+        extendStatics(d, b);
+        function __() { this.constructor = d; }
+        d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
+    };
+})();
 var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
     if (pack || arguments.length === 2) for (var i = 0, l = from.length, ar; i < l; i++) {
         if (ar || !(i in from)) {
@@ -8,7 +23,32 @@ var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
     return to.concat(ar || Array.prototype.slice.call(from));
 };
 import * as THREE from 'three';
-import { ResourceTree } from '../code/resource_tree.js';
+import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
+import { TempleFieldBase } from '../fields/temple_field.js';
+var HolographicScreenField = /** @class */ (function (_super) {
+    __extends(HolographicScreenField, _super);
+    function HolographicScreenField(screen, parent) {
+        var _this = _super.call(this, screen.name, parent, new ResourceType()) || this;
+        _this.screen = screen;
+        _this.isOrbitAnchor = true;
+        parent.resourceAddChild(_this);
+        _this.is_focusable = true;
+        var data = new ResourceData(_this.resource_type, { mesh: screen }, _this);
+        var instance = ResourceInstance.fromObject3D(screen, data);
+        _this.state_loaded_latest = data;
+        _this.state_instance_latest = instance;
+        _this.state_instancer = Promise.resolve(instance);
+        screen.userData.field = _this;
+        screen.userData.resInstPtr = instance;
+        _this.doFocusedChanged(false, false);
+        return _this;
+    }
+    HolographicScreenField.prototype.doFocusedChanged = function (isHeld, isCentered) {
+        this.screen.material.opacity = 0.35 * (isHeld ? 1 : isCentered ? 0.5 : 0.8);
+        ResourceTree.RequestUpdate();
+    };
+    return HolographicScreenField;
+}(TempleFieldBase));
 // Original Great Pyramid dimensions, in world units (approximately metres).
 // https://www.usna.edu/Users/math/meh/_files/documents/pyr.pdf
 var GOLDEN_RATIO_INVERSE = (Math.sqrt(5) - 1) / 2;
@@ -30,8 +70,10 @@ var TEMPLE_NORMAL_STRENGTH = 1;
 // Leave one equal interval above floor 5 for the logical, undrawn roof tip.
 var TEMPLE_FLOOR_FRACTIONS = [0, 0.2, 0.4, 0.6, 0.8];
 var TempleSpaceKalaChakra = /** @class */ (function () {
-    function TempleSpaceKalaChakra(parentScene) {
+    function TempleSpaceKalaChakra(parentScene, resources) {
+        if (resources === void 0) { resources = new ResourceTree(); }
         var _this = this;
+        this.resources = resources;
         // Share one inexpensive material across all depth-prepass meshes.
         this.depthMaterial = new THREE.MeshDepthMaterial({
             colorWrite: false,
@@ -159,17 +201,18 @@ var TempleSpaceKalaChakra = /** @class */ (function () {
             var angle = edge * Math.PI / 2;
             for (var _i = 0, _a = [-1, 1]; _i < _a.length; _i++) {
                 var offset = _a[_i];
-                var screen_1 = new THREE.Mesh(geometry, material);
+                var screen_1 = new THREE.Mesh(geometry, material.clone());
                 screen_1.name = "Floor 3 holographic screen ".concat(edge + 1, ", ").concat(offset < 0 ? 1 : 2);
                 screen_1.position.set(offset * floor.radius * 0.43, 0, floor.radius - 0.35)
                     .applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
                 screen_1.position.y = floor.height + 0.15 + height / 2;
                 screen_1.rotation.y = angle;
                 screen_1.userData.cameraCollision = false;
-                screen_1.raycast = function () { };
+                new HolographicScreenField(screen_1, this.resources);
                 screens.add(screen_1);
             }
         }
+        material.dispose();
         this.scene.add(screens);
     };
     TempleSpaceKalaChakra.prototype.firstFloorMapLayout = function () {

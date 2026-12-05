@@ -44,7 +44,7 @@ class TempleSpace {
             });
         });
         this.registerLevelByCallback("KalaChakra", (k, resource) => {
-            const pyramid = new TempleSpaceKalaChakra(k);
+            const pyramid = new TempleSpaceKalaChakra(k, resource);
             this.temple = pyramid;
             k.addEventListener('removed', () => {
                 if (this.temple === pyramid) this.temple = null;

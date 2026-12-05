@@ -4,6 +4,8 @@ import { ResourceInstance, ResourceTree, ResourceType, ResourceData } from "../c
 class TempleFieldBase extends ResourceTree {
     is_field : boolean = true;
     is_focusable : boolean = false;
+    // Holding an anchored field orbits the viewer instead of moving the field.
+    isOrbitAnchor = false;
     resourceParent : ResourceTree;
 
     constructor(pathName="TempleFieldBase", resourceParent : ResourceTree, resourceType : ResourceType) {

@@ -39,6 +39,8 @@ var TempleAvatarPose = /** @class */ (function () {
         this.cameraCollisionReleaseDuration = 0.3;
         this.collisionDistance = { value: 1, velocity: 0 };
         this.collisionFraming = { value: 0, velocity: 0 };
+        this.orbitCameraPosition = null;
+        this.orbitAnchor = null;
         this._cv1 = new THREE.Vector3();
         this._tv1 = new THREE.Vector3();
         this._tv2 = new THREE.Vector3();
@@ -48,6 +50,18 @@ var TempleAvatarPose = /** @class */ (function () {
         this._tm1 = new THREE.Matrix4();
         this.viewFacing.normalize();
     }
+    TempleAvatarPose.prototype.orbitViewAround = function (anchor, viewDelta) {
+        var _a, _b;
+        var camera = this.avatar.view.cameraThree;
+        var center = anchor.getWorldPosition(new THREE.Vector3());
+        var parentRotation = (_b = (_a = camera.parent) === null || _a === void 0 ? void 0 : _a.getWorldQuaternion(new THREE.Quaternion())) !== null && _b !== void 0 ? _b : new THREE.Quaternion();
+        var worldDelta = parentRotation.clone().multiply(viewDelta).multiply(parentRotation.invert());
+        // Accumulate input events before the next frame without using a stale eye.
+        var position = this.orbitAnchor === anchor && this.orbitCameraPosition
+            ? this.orbitCameraPosition : camera.getWorldPosition(new THREE.Vector3());
+        this.orbitCameraPosition = position.sub(center).applyQuaternion(worldDelta).add(center);
+        this.orbitAnchor = anchor;
+    };
     TempleAvatarPose.prototype.applySpawn = function (spawn) {
         // Validate resource data before changing any live pose state.
         var position = spawn === null || spawn === void 0 ? void 0 : spawn.avatarPosition;
@@ -214,6 +228,19 @@ var TempleAvatarPose = /** @class */ (function () {
         if (collisionLimit) {
             this.limitCameraCollisionDepth(camScene, collisionLimit.origin, collisionLimit.target, collisionLimit.direction);
         }
+        if (this.orbitCameraPosition && this.avatar.focus.heldScene() === this.orbitAnchor) {
+            var desired = camScene.parent
+                ? camScene.parent.worldToLocal(this.orbitCameraPosition.clone()) : this.orbitCameraPosition;
+            var currentWorld = camScene.parent
+                ? camScene.parent.localToWorld(camScene.position.clone()) : camScene.position.clone();
+            var bodyWorld = world.worldScene.localToWorld(this.bodyPos.clone());
+            bodyWorld.add(this.orbitCameraPosition.clone().sub(currentWorld));
+            this.bodyPos.copy(world.worldScene.worldToLocal(bodyWorld));
+            this.avatar.scene.position.copy(this.bodyPos);
+            camScene.position.copy(desired);
+        }
+        this.orbitCameraPosition = null;
+        this.orbitAnchor = null;
         if (world === null || world === void 0 ? void 0 : world.worldScene)
             this.validateCameraClearance(camScene);
         this.previousCameraOffset = camScene.position.clone().sub(this.bodyPos);
