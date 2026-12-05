@@ -46,7 +46,10 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         _this.rotationSnapAngle = Math.PI / 2;
         _this.rotationSnapThreshold = Math.PI / 16;
         _this.visualSnapDuration = 0.15;
-        _this.magneticStrength = 0.35;
+        _this.magneticStrength = 0.85;
+        _this.magneticDistanceFalloff = 8;
+        _this.magneticRemainingDistance = 0.5;
+        _this.magneticSharpness = 36;
         _this.magneticTarget = new THREE.Vector3();
         _this.magneticInverseQuat = new THREE.Quaternion();
         _this.magneticTargetQuat = new THREE.Quaternion();
@@ -103,8 +106,15 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         this.magneticTargetQuat.identity();
         if (this.isHeld) {
             // Mesh offsets are block-local; the attraction endpoint is puzzle-local.
-            this.magneticTarget.copy(this.snapPosition)
-                .sub(this.sceneRoot.position).multiplyScalar(this.magneticStrength);
+            this.magneticTarget.copy(this.snapPosition).sub(this.sceneRoot.position);
+            // Catch firmly near the center of a snap cell, releasing the pull
+            // between cells. Distance is measured before the visual offset.
+            var distanceSquared = this.magneticTarget.lengthSq() / (this.gridSnapSize * this.gridSnapSize);
+            var attraction = this.magneticStrength * Math.exp(-this.magneticDistanceFalloff * distanceSquared);
+            // Halve the gap left by the attraction curve, bringing the visual
+            // block closer to its accepted snap pose without moving logical cells.
+            var visualAttraction = 1 - (1 - attraction) * this.magneticRemainingDistance;
+            this.magneticTarget.multiplyScalar(visualAttraction);
             this.magneticInverseQuat.copy(this.sceneRoot.quaternion).invert();
             this.magneticTarget.applyQuaternion(this.magneticInverseQuat);
             this.magneticInverseQuat.multiply(this.snapQuaternion);
@@ -124,7 +134,7 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
             this.isVisualSnapAnimating = t < 1;
         }
         else {
-            var alpha = 1 - Math.exp(-18 * Math.max(0, time.dt));
+            var alpha = 1 - Math.exp(-this.magneticSharpness * Math.max(0, time.dt));
             this.mesh.position.lerp(this.magneticTarget, alpha);
             this.mesh.quaternion.slerp(this.magneticTargetQuat, alpha);
         }

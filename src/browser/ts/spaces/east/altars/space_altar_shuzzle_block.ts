@@ -32,7 +32,10 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     rotationSnapAngle: number = Math.PI / 2;
     rotationSnapThreshold: number = Math.PI / 16;
     visualSnapDuration: number = 0.15;
-    magneticStrength: number = 0.35;
+    magneticStrength: number = 0.85;
+    magneticDistanceFalloff: number = 8;
+    magneticRemainingDistance: number = 0.5;
+    magneticSharpness: number = 36;
     private magneticTarget = new THREE.Vector3();
     private magneticInverseQuat = new THREE.Quaternion();
     private magneticTargetQuat = new THREE.Quaternion();
@@ -103,8 +106,15 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         this.magneticTargetQuat.identity();
         if (this.isHeld) {
             // Mesh offsets are block-local; the attraction endpoint is puzzle-local.
-            this.magneticTarget.copy(this.snapPosition)
-                .sub(this.sceneRoot.position).multiplyScalar(this.magneticStrength);
+            this.magneticTarget.copy(this.snapPosition).sub(this.sceneRoot.position);
+            // Catch firmly near the center of a snap cell, releasing the pull
+            // between cells. Distance is measured before the visual offset.
+            const distanceSquared = this.magneticTarget.lengthSq() / (this.gridSnapSize * this.gridSnapSize);
+            const attraction = this.magneticStrength * Math.exp(-this.magneticDistanceFalloff * distanceSquared);
+            // Halve the gap left by the attraction curve, bringing the visual
+            // block closer to its accepted snap pose without moving logical cells.
+            const visualAttraction = 1 - (1 - attraction) * this.magneticRemainingDistance;
+            this.magneticTarget.multiplyScalar(visualAttraction);
             this.magneticInverseQuat.copy(this.sceneRoot.quaternion).invert();
             this.magneticTarget.applyQuaternion(this.magneticInverseQuat);
             this.magneticInverseQuat.multiply(this.snapQuaternion);
@@ -124,7 +134,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
                 .slerp(this.magneticTargetQuat, smoothT);
             this.isVisualSnapAnimating = t < 1;
         } else {
-            const alpha = 1 - Math.exp(-18 * Math.max(0, time.dt));
+            const alpha = 1 - Math.exp(-this.magneticSharpness * Math.max(0, time.dt));
             this.mesh.position.lerp(this.magneticTarget, alpha);
             this.mesh.quaternion.slerp(this.magneticTargetQuat, alpha);
         }

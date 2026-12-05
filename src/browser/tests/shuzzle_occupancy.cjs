@@ -256,3 +256,22 @@ for (let step = 0; step < 36; step++) {
     for (const cell of game.occupiedCells.values()) assert(game.gridBounds.containsPoint(cell));
 }
 console.log('PASS: full puzzle pieces remain non-overlapping and in bounds across translations and rotations');
+// Spatial magnetism catches near a snap point and loosens between endpoints.
+const magneticBlock = unbound.blocks[0];
+magneticBlock.doFocusedChanged(true, false);
+function magneticPullFraction(x) {
+    magneticBlock.setPosition(new THREE.Vector3(x, 0, 0));
+    magneticBlock.updateVisualSnapAnimation({timeVirtualCurrent: 100, dt: 1});
+    const gap = magneticBlock.sceneRoot.position.distanceTo(magneticBlock.snapPosition);
+    return gap === 0 ? magneticBlock.mesh.position.length() : magneticBlock.mesh.position.length() / gap;
+}
+const nearStart = magneticPullFraction(10.1);
+const between = magneticPullFraction(10.49);
+const nearEnd = magneticPullFraction(10.9);
+assert(nearStart > 0.85 && between < 0.575, 'pull is stronger near snap centers than between them');
+const priorAttraction = 0.85 * Math.exp(-8 * 0.1 * 0.1);
+assert(Math.abs((1 - nearStart) - (1 - priorAttraction) * 0.5) < 1e-6,
+    'remaining visual gap is halved');
+assert(Math.abs(nearStart - nearEnd) < 1e-6, 'leaving and approaching endpoints have matching attraction');
+assert.equal(magneticPullFraction(11), 0, 'exact snap point remains stable');
+console.log('PASS: center-weighted attraction at both ends of a move');
