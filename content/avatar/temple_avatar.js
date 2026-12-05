@@ -23,6 +23,8 @@ var TempleAvatar = /** @class */ (function () {
         });
     }
     TempleAvatar.prototype.onTimeStepped = function (time) {
+        if (this.world.isSpawnLoading)
+            return;
         this.controls.onTimeStepped(time);
         this.pose.applyToAvatarAll(time);
     };

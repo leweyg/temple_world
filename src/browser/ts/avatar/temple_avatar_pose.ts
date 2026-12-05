@@ -3,6 +3,12 @@ import * as THREE from 'three';
 import { TempleTime } from '../temple_time';
 import { TempleAvatar } from './temple_avatar';
 
+interface AvatarSpawnPose {
+    avatarPosition: { x: number; y: number; z: number };
+    cameraPosition: { x: number; y: number; z: number };
+    cameraOrientationDegrees: { yaw: number; pitch: number; roll: number };
+}
+
 class TempleAvatarPose {
     bodyPos = new THREE.Vector3();
     bodyFacing = new THREE.Vector3(0,0,-1);
@@ -11,11 +17,42 @@ class TempleAvatarPose {
     viewDistanceBase = 7.0;
     viewDistanceAdjusted = this.viewDistanceBase;
     viewFovScale = 1.0;
+    viewRoll = 0;
     viewFovBase = 40;
     viewFovRate = 12.5;
 
     constructor(public avatar : TempleAvatar) {
         this.viewFacing.normalize();
+    }
+
+    applySpawn(spawn: AvatarSpawnPose) {
+        // Validate resource data before changing any live pose state.
+        const position = spawn?.avatarPosition;
+        const cameraPosition = spawn?.cameraPosition;
+        const orientation = spawn?.cameraOrientationDegrees;
+        if (!position || !cameraPosition || !orientation || ![
+            position.x, position.y, position.z,
+            cameraPosition.x, cameraPosition.y, cameraPosition.z,
+            orientation.yaw, orientation.pitch, orientation.roll
+        ].every(value => typeof value === 'number' && Number.isFinite(value))) {
+            throw new Error('Invalid level spawn: expected finite world positions and YXZ orientation in degrees');
+        }
+        const rotation = new THREE.Euler(
+            THREE.MathUtils.degToRad(orientation.pitch),
+            THREE.MathUtils.degToRad(orientation.yaw),
+            THREE.MathUtils.degToRad(orientation.roll), 'YXZ');
+        this.bodyPos.set(position.x, position.y, position.z);
+        this.viewFacing.set(0, 0, -1).applyEuler(rotation).normalize();
+        this.viewRoll = rotation.z;
+        this.bodyFacing.set(this.viewFacing.x, 0, this.viewFacing.z);
+        if (this.bodyFacing.lengthSq() < 1e-8) this.bodyFacing.set(0, 0, -1);
+        else this.bodyFacing.normalize();
+        this.adjustCameraForViewFacing();
+        // Calibrate the camera offset from the saved pose so subsequent frames
+        // preserve both positions, including rounding in the debug readouts.
+        this.viewOffset.set(cameraPosition.x, cameraPosition.y, cameraPosition.z)
+            .sub(this.bodyPos).addScaledVector(this.viewFacing, this.viewDistanceAdjusted);
+        this.viewFovScale = 1;
     }
 
     applyToAvatarAll(time:TempleTime) {
@@ -64,6 +101,7 @@ class TempleAvatarPose {
         var camScene = view.cameraThree;
         camScene.position.copy(camPos);
         this.applyFacingAsRotation(camScene, this.viewFacing);
+        camScene.rotateZ(this.viewRoll);
 
         const nextFov = this.viewFovBase * this.viewFovScale;
         const camRaw = camScene as any;
@@ -98,3 +136,4 @@ class TempleAvatarPose {
 }
 
 export { TempleAvatarPose };
+export type { AvatarSpawnPose };

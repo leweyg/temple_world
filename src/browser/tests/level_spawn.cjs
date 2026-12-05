@@ -1,0 +1,69 @@
+// Run after sh recompile.sh: node src/browser/tests/level_spawn.cjs
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const THREE = require('three');
+const context = vm.createContext({THREE, console});
+for (const file of ['avatar/temple_avatar_pose', 'temple_world']) {
+    const code = fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
+        .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
+    vm.runInContext(code, context);
+}
+const spawn = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../content/levels/temple.json'), 'utf8')).spawn;
+const camera = new THREE.PerspectiveCamera();
+const avatar = {scene: new THREE.Group(), controls: {controlSpace: new THREE.Group(), controlSpaceFly: new THREE.Group()},
+    view: {cameraThree: camera, postCameraMoved() {}}};
+context.avatar = avatar;
+const pose = vm.runInContext('new TempleAvatarPose(avatar)', context);
+const time = {fadeFloatRealTime: (_, next) => next};
+pose.applySpawn(spawn);
+for (let frame = 0; frame < 3; frame++) {
+    pose.applyToAvatarAll(time);
+    assert(avatar.scene.position.distanceTo(new THREE.Vector3(0.112, 0, 9.96)) < 1e-10);
+    assert(camera.position.distanceTo(new THREE.Vector3(0.177, 1.318, 16.555)) < 1e-10);
+    const angles = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+    assert(Math.abs(THREE.MathUtils.radToDeg(angles.y) - 0.6) < 1e-10);
+    assert(Math.abs(THREE.MathUtils.radToDeg(angles.x) - 5.9) < 1e-10);
+    assert(Math.abs(angles.z) < 1e-10);
+}
+const before = pose.bodyPos.clone();
+assert.throws(() => pose.applySpawn({...spawn, avatarPosition: {...spawn.avatarPosition, x: NaN}}));
+assert(pose.bodyPos.equals(before), 'invalid resource leaves the current pose untouched');
+pose.bodyPos.x += 1;
+pose.applyToAvatarAll(time);
+assert(Math.abs(camera.position.x - 1.177) < 1e-10, 'camera still follows normal movement');
+
+(async () => {
+    // Test resource-driven loading independently from constructing the full world.
+    context.ResourceTree = {TypeJson: {}};
+    const world = vm.runInContext('Object.create(TempleWorld.prototype)', context);
+    world.spawnLoadGeneration = 0;
+    world.avatar = {pose};
+    let redraws = 0;
+    world.time = {requestUpdate() {redraws++;}};
+    const pending = new Map();
+    world.resourceRoot = {subResource(resourcePath, type) {
+        assert.equal(type, context.ResourceTree.TypeJson);
+        return {resourceLoadAsync: () => new Promise((resolve, reject) => pending.set(resourcePath, {resolve, reject}))};
+    }};
+    const first = world.loadLevelSpawn('first.json');
+    assert.equal(world.isSpawnLoading, true);
+    const second = world.loadLevelSpawn('second.json');
+    const nextSpawn = {...spawn, avatarPosition: {x: 20, y: 2, z: -3}};
+    pending.get('second.json').resolve({data: {spawn: nextSpawn}});
+    await second;
+    assert.equal(world.isSpawnLoading, false);
+    assert.equal(pose.bodyPos.x, 20);
+    pending.get('first.json').resolve({data: {spawn}});
+    await first;
+    assert.equal(pose.bodyPos.x, 20, 'stale load cannot overwrite newer level spawn');
+    assert.equal(redraws, 1);
+    const failed = world.loadLevelSpawn('missing.json');
+    pending.get('missing.json').reject(new Error('missing'));
+    await assert.rejects(failed, /missing/);
+    assert.equal(world.isSpawnLoading, false, 'load failure does not freeze avatar updates');
+    assert.equal(pose.bodyPos.x, 20);
+    assert.equal(redraws, 2);
+    console.log('PASS: saved avatar/camera pose, persistent orientation, movement, validation, resource load ordering and failure recovery');
+})().catch(error => { console.error(error); process.exitCode = 1; });

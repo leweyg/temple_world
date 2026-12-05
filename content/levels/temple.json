@@ -1,0 +1,7 @@
+{
+  "spawn": {
+    "avatarPosition": { "x": 0.112, "y": 0.000, "z": 9.960 },
+    "cameraPosition": { "x": 0.177, "y": 1.318, "z": 16.555 },
+    "cameraOrientationDegrees": { "yaw": 0.6, "pitch": 5.9, "roll": 0.0 }
+  }
+}

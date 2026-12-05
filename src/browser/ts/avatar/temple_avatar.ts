@@ -44,6 +44,7 @@ class TempleAvatar {
     }
 
     onTimeStepped(time:TempleTime) {
+        if (this.world.isSpawnLoading) return;
         this.controls.onTimeStepped(time);
         this.pose.applyToAvatarAll(time);
     }

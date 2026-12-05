@@ -24,6 +24,8 @@ class TempleWorld {
     reflector : TempleReflection;
     resourceRoot : ResourceTree;
     worldScene : THREE.Object3D;
+    isSpawnLoading = false;
+    private spawnLoadGeneration = 0;
 
     constructor(
         parentScene:THREE.Object3D, 
@@ -53,6 +55,26 @@ class TempleWorld {
         this.avatar = new TempleAvatar(this, cameraThree, this.controlGroup);
 
         this.stats = new TempleWorldStats();
+        void this.loadLevelSpawn('content/levels/temple.json').catch(error => {
+            console.error('Could not load starting pose; using the current pose.', error);
+        });
+    }
+
+    async loadLevelSpawn(resourcePath: string): Promise<void> {
+        const generation = ++this.spawnLoadGeneration;
+        this.isSpawnLoading = true;
+        try {
+            const resource = this.resourceRoot.subResource(resourcePath, ResourceTree.TypeJson);
+            const loaded = await resource.resourceLoadAsync();
+            // A future level switch must not be overwritten by an older load.
+            if (generation !== this.spawnLoadGeneration) return;
+            this.avatar.pose.applySpawn(loaded.data.spawn);
+        } finally {
+            if (generation === this.spawnLoadGeneration) {
+                this.isSpawnLoading = false;
+                this.time.requestUpdate();
+            }
+        }
     }
 
     onPreRender() {
