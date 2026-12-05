@@ -12,6 +12,7 @@ class SpaceAltarShuzzleInstance {
     // Goal membership is separate from solid-block occupancy.
     goalCells = new Set<string>();
     occupancyLines: THREE.LineSegments;
+    gridBounds: THREE.Box3;
     private goalOutlineColor = new THREE.Color(0x33dd66);
     private occupiedOutlineColor = new THREE.Color(0xffaa33);
     private voxelEdges: THREE.BufferAttribute;
@@ -21,6 +22,10 @@ class SpaceAltarShuzzleInstance {
     constructor(res:any, parent:THREE.Object3D, parentRes:ResourceTree) {
         const name = Object.keys(res)[0];
         const resData = res[name];
+        const bounds = resData.Board.Bounds;
+        this.gridBounds = new THREE.Box3(
+            new THREE.Vector3(bounds.min.x, bounds.min.y, bounds.min.z),
+            new THREE.Vector3(bounds.max.x, bounds.max.y, bounds.max.z));
 
         this.scene = new THREE.Object3D();
         this.scene.name = "ShuzzleInstance";
@@ -71,22 +76,93 @@ class SpaceAltarShuzzleInstance {
             }
             block.voxelCenters = rb.Boxes.map((box: { x: number; y: number; z: number }) =>
                 new THREE.Vector3(box.x, box.y, box.z));
+            block.isGameBound = rb.IsGameBound !== false;
             block.onGridChanged = () => this.updateOccupancy();
             this.blocks.push(block);
         }
+        for (const block of this.blocks) {
+            block.resolveGridPose = () => this.resolveBlockPose(block);
+        }
         this.updateOccupancy();
+    }
+
+    private cellsAt(block: SpaceAltarShuzzleBlock, position: THREE.Vector3, rotation: THREE.Quaternion) {
+        return block.voxelCenters.map(center => center.clone().applyQuaternion(rotation).round().add(position));
+    }
+
+    resolveBlockPose(block: SpaceAltarShuzzleBlock) {
+        const blocked = new Set<string>();
+        for (const other of this.blocks) {
+            if (other === block) continue;
+            for (const cell of this.cellsAt(other, other.snapPosition, other.snapQuaternion)) {
+                blocked.add(`${cell.x},${cell.y},${cell.z}`);
+            }
+        }
+        const rotation = block.sceneRoot.quaternion;
+        const offsets = this.cellsAt(block, new THREE.Vector3(), rotation);
+        const valid = (position: THREE.Vector3) => offsets.every(offset => {
+            const cell = offset.clone().add(position);
+            return (!block.isGameBound || this.gridBounds.containsPoint(cell))
+                && !blocked.has(`${cell.x},${cell.y},${cell.z}`);
+        });
+        const desired = block.sceneRoot.position.clone();
+        const rounded = desired.clone().round();
+        if (valid(rounded)) {
+            block.snapPosition.copy(rounded);
+            block.snapQuaternion.copy(rotation);
+            return;
+        }
+
+        // Inclusive bounds describe voxel centers, so constrain every voxel,
+        // not just the block's pivot. Unbound blocks still collide with blocks.
+        const origins = this.gridBounds.clone();
+        const shapeBounds = new THREE.Box3().setFromPoints(offsets);
+        origins.min.sub(shapeBounds.min).ceil();
+        origins.max.sub(shapeBounds.max).floor();
+        if (!block.isGameBound) {
+            // Find a finite upper bound for the nearest free position. There are
+            // at most blocked.size * offsets.length forbidden integer origins.
+            const probe = rounded.clone();
+            for (let i = 0; i <= blocked.size * offsets.length; i++) {
+                probe.x = rounded.x + i;
+                if (valid(probe)) break;
+            }
+            const radius = Math.ceil(probe.distanceTo(desired));
+            origins.min.copy(desired).addScalar(-radius).ceil();
+            origins.max.copy(desired).addScalar(radius).floor();
+        }
+        const candidates: THREE.Vector3[] = [];
+        for (let x = origins.min.x; x <= origins.max.x; x++) {
+            for (let y = origins.min.y; y <= origins.max.y; y++) {
+                for (let z = origins.min.z; z <= origins.max.z; z++) {
+                    candidates.push(new THREE.Vector3(x, y, z));
+                }
+            }
+        }
+        // Search outward from the last snap. Pick the closest valid endpoint to
+        // the hand; equal-distance choices favor staying near the previous snap.
+        candidates.sort((a, b) => a.distanceToSquared(block.snapPosition) - b.distanceToSquared(block.snapPosition));
+        let nearest: THREE.Vector3 | null = null;
+        let bestDistance = Infinity;
+        for (const position of candidates) {
+            const distance = position.distanceToSquared(desired);
+            if (distance < bestDistance - 1e-8 && valid(position)) {
+                nearest = position;
+                bestDistance = distance;
+            }
+        }
+        if (nearest) {
+            block.snapPosition.copy(nearest);
+            block.snapQuaternion.copy(rotation);
+        }
+        // If the rotated shape cannot fit anywhere, retain its last valid pose.
     }
 
     updateOccupancy() {
         this.occupiedCells.clear();
         const outlinedCells = new Map<string, THREE.Vector3>();
         for (const block of this.blocks) {
-            block.sceneRoot.updateMatrix();
-            for (const localCenter of block.voxelCenters) {
-                // Use the logical transform, not the mesh's temporary animation offset.
-                // Carrying can move continuously; round each transformed voxel center
-                // to its nearest fixed cell, also removing quarter-turn floating-point drift.
-                const cell = localCenter.clone().applyMatrix4(block.sceneRoot.matrix).round();
+            for (const cell of this.cellsAt(block, block.snapPosition, block.snapQuaternion)) {
                 const key = `${cell.x},${cell.y},${cell.z}`;
                 this.occupiedCells.set(key, cell);
                 if (block.isHeld) outlinedCells.set(key, cell);

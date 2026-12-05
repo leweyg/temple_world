@@ -33,6 +33,11 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         var _this = _super.call(this, "shuzzleblock_" + blockName, resourceParent, shuzzleBlockType) || this;
         _this.voxelCenters = [];
         _this.isHeld = false;
+        // sceneRoot follows the user's hand; these are the accepted logical grid pose.
+        _this.snapPosition = new THREE.Vector3();
+        _this.snapQuaternion = new THREE.Quaternion();
+        _this.isGameBound = true;
+        _this.resolveGridPose = null;
         _this.onGridChanged = null;
         _this.meshInstance = null;
         _this.isGridSnappable = true;
@@ -44,6 +49,7 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         _this.magneticStrength = 0.35;
         _this.magneticTarget = new THREE.Vector3();
         _this.magneticInverseQuat = new THREE.Quaternion();
+        _this.magneticTargetQuat = new THREE.Quaternion();
         _this.isVisualSnapAnimating = false;
         _this.visualSnapStartTime = 0;
         _this.visualSnapStartPos = new THREE.Vector3();
@@ -51,7 +57,6 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         _this.visualSnapStartQuat = new THREE.Quaternion();
         _this.visualSnapWorldQuat = new THREE.Quaternion();
         _this.visualSnapRootQuat = new THREE.Quaternion();
-        _this.visualSnapIdentityQuat = new THREE.Quaternion();
         _this.visualSnapZeroPos = new THREE.Vector3();
         _this.is_focusable = true;
         _this.resourceParent.resourceAddChild(_this);
@@ -79,30 +84,31 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         return _this;
     }
     SpaceAltarShuzzleBlock.prototype.applyPositionDelta = function (delta, isPush, startTime) {
-        var _a;
         if (isPush === void 0) { isPush = false; }
         this.captureVisualWorldTransform();
         this.sceneRoot.position.add(delta);
         this.beginVisualSnapAnimation(startTime);
-        (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
+        this.refreshGridPose();
     };
     SpaceAltarShuzzleBlock.prototype.applyRotationDelta = function (deltaQuat, startTime) {
-        var _a;
         this.captureVisualWorldTransform();
         var nextQuat = this.sceneRoot.quaternion.clone();
         nextQuat.multiply(deltaQuat);
         this.sceneRoot.quaternion.copy(nextQuat);
         this.beginVisualSnapAnimation(startTime);
-        (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
+        this.refreshGridPose();
     };
     SpaceAltarShuzzleBlock.prototype.updateVisualSnapAnimation = function (time) {
         this.magneticTarget.set(0, 0, 0);
+        this.magneticTargetQuat.identity();
         if (this.isHeld) {
             // Mesh offsets are block-local; the attraction endpoint is puzzle-local.
-            this.magneticTarget.copy(this.snapPositionToGrid(this.sceneRoot.position))
+            this.magneticTarget.copy(this.snapPosition)
                 .sub(this.sceneRoot.position).multiplyScalar(this.magneticStrength);
             this.magneticInverseQuat.copy(this.sceneRoot.quaternion).invert();
             this.magneticTarget.applyQuaternion(this.magneticInverseQuat);
+            this.magneticInverseQuat.multiply(this.snapQuaternion);
+            this.magneticTargetQuat.slerp(this.magneticInverseQuat, this.magneticStrength);
         }
         if (this.isVisualSnapAnimating) {
             // A focus change can happen between clock ticks. Start release easing
@@ -114,31 +120,36 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
             var smoothT = t * t * (3.0 - 2.0 * t);
             this.mesh.position.lerpVectors(this.visualSnapStartPos, this.magneticTarget, smoothT);
             this.mesh.quaternion.copy(this.visualSnapStartQuat)
-                .slerp(this.visualSnapIdentityQuat, smoothT);
+                .slerp(this.magneticTargetQuat, smoothT);
             this.isVisualSnapAnimating = t < 1;
         }
         else {
             var alpha = 1 - Math.exp(-18 * Math.max(0, time.dt));
             this.mesh.position.lerp(this.magneticTarget, alpha);
+            this.mesh.quaternion.slerp(this.magneticTargetQuat, alpha);
         }
-        var settling = this.mesh.position.distanceToSquared(this.magneticTarget) > 0.000001;
-        if (!settling && !this.isVisualSnapAnimating)
+        var settling = this.mesh.position.distanceToSquared(this.magneticTarget) > 0.000001
+            || this.mesh.quaternion.angleTo(this.magneticTargetQuat) > 0.001;
+        if (!settling && !this.isVisualSnapAnimating) {
             this.mesh.position.copy(this.magneticTarget);
+            this.mesh.quaternion.copy(this.magneticTargetQuat);
+        }
         return this.isVisualSnapAnimating || settling;
     };
     SpaceAltarShuzzleBlock.prototype.snapToGrid = function (animate) {
-        var _a;
         if (animate === void 0) { animate = false; }
         if (animate)
             this.captureVisualWorldTransform();
-        this.sceneRoot.position.copy(this.snapPositionToGrid(this.sceneRoot.position));
-        // Controls already rotate in quarter turns around all three axes.
-        // Preserve that orientation so release matches the outlined voxel cells.
+        this.refreshGridPose();
+        this.sceneRoot.position.copy(this.snapPosition);
+        this.sceneRoot.quaternion.copy(this.snapQuaternion);
+        // Commit the accepted pose, including the previous orientation if a
+        // requested rotation could not fit, so release matches the outlines.
         if (animate)
             this.beginVisualSnapAnimation(Number.NaN);
         else
             this.resetVisualSnapAnimation();
-        (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
+        this.refreshGridPose();
     };
     SpaceAltarShuzzleBlock.prototype.snapPositionToGrid = function (position) {
         return new THREE.Vector3(Math.round(position.x / this.gridSnapSize) * this.gridSnapSize, Math.round(position.y / this.gridSnapSize) * this.gridSnapSize, Math.round(position.z / this.gridSnapSize) * this.gridSnapSize);
@@ -194,29 +205,36 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         mesh.userData = mesh.userData || {};
         return mesh;
     };
-    SpaceAltarShuzzleBlock.prototype.doTransformChanged = function () {
+    SpaceAltarShuzzleBlock.prototype.refreshGridPose = function () {
         var _a;
+        if (this.resolveGridPose)
+            this.resolveGridPose();
+        else {
+            this.snapPosition.copy(this.snapPositionToGrid(this.sceneRoot.position));
+            this.snapQuaternion.copy(this.sceneRoot.quaternion);
+        }
         (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
     };
+    SpaceAltarShuzzleBlock.prototype.doTransformChanged = function () {
+        this.refreshGridPose();
+    };
     SpaceAltarShuzzleBlock.prototype.doFocusedChanged = function (isHeld, isCentered) {
-        var _a;
         this.mesh.material = isHeld ? this.matHeld : (isCentered ? this.matCentered : this.matDefault);
         if (this.isHeld !== isHeld) {
             this.isHeld = isHeld;
             if (!isHeld)
                 this.snapToGrid(true);
             else
-                (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
+                this.refreshGridPose();
         }
     };
     SpaceAltarShuzzleBlock.prototype.getPosition = function () {
         return this.sceneRoot.position;
     };
     SpaceAltarShuzzleBlock.prototype.setPosition = function (pos) {
-        var _a;
         this.sceneRoot.position.copy(pos);
         this.resetVisualSnapAnimation();
-        (_a = this.onGridChanged) === null || _a === void 0 ? void 0 : _a.call(this);
+        this.refreshGridPose();
     };
     return SpaceAltarShuzzleBlock;
 }(TempleFieldBase));

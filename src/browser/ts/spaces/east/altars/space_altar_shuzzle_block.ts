@@ -15,6 +15,11 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     sceneRoot: THREE.Group;
     voxelCenters: THREE.Vector3[] = [];
     isHeld: boolean = false;
+    // sceneRoot follows the user's hand; these are the accepted logical grid pose.
+    snapPosition = new THREE.Vector3();
+    snapQuaternion = new THREE.Quaternion();
+    isGameBound: boolean = true;
+    resolveGridPose: (() => void) | null = null;
     onGridChanged: (() => void) | null = null;
     mesh: THREE.Mesh;
     matDefault: THREE.Material;
@@ -30,6 +35,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     magneticStrength: number = 0.35;
     private magneticTarget = new THREE.Vector3();
     private magneticInverseQuat = new THREE.Quaternion();
+    private magneticTargetQuat = new THREE.Quaternion();
     isVisualSnapAnimating: boolean = false;
     visualSnapStartTime: number = 0;
     visualSnapStartPos = new THREE.Vector3();
@@ -37,7 +43,6 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     visualSnapStartQuat = new THREE.Quaternion();
     visualSnapWorldQuat = new THREE.Quaternion();
     visualSnapRootQuat = new THREE.Quaternion();
-    visualSnapIdentityQuat = new THREE.Quaternion();
     visualSnapZeroPos = new THREE.Vector3();
 
     constructor(
@@ -81,7 +86,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         this.captureVisualWorldTransform();
         this.sceneRoot.position.add(delta);
         this.beginVisualSnapAnimation(startTime);
-        this.onGridChanged?.();
+        this.refreshGridPose();
     }
 
     applyRotationDelta(deltaQuat: THREE.Quaternion, startTime: number) {
@@ -90,17 +95,20 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         nextQuat.multiply(deltaQuat);
         this.sceneRoot.quaternion.copy(nextQuat);
         this.beginVisualSnapAnimation(startTime);
-        this.onGridChanged?.();
+        this.refreshGridPose();
     }
 
     updateVisualSnapAnimation(time: TempleTime): boolean {
         this.magneticTarget.set(0, 0, 0);
+        this.magneticTargetQuat.identity();
         if (this.isHeld) {
             // Mesh offsets are block-local; the attraction endpoint is puzzle-local.
-            this.magneticTarget.copy(this.snapPositionToGrid(this.sceneRoot.position))
+            this.magneticTarget.copy(this.snapPosition)
                 .sub(this.sceneRoot.position).multiplyScalar(this.magneticStrength);
             this.magneticInverseQuat.copy(this.sceneRoot.quaternion).invert();
             this.magneticTarget.applyQuaternion(this.magneticInverseQuat);
+            this.magneticInverseQuat.multiply(this.snapQuaternion);
+            this.magneticTargetQuat.slerp(this.magneticInverseQuat, this.magneticStrength);
         }
         if (this.isVisualSnapAnimating) {
             // A focus change can happen between clock ticks. Start release easing
@@ -113,25 +121,32 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
             const smoothT = t * t * (3.0 - 2.0 * t);
             this.mesh.position.lerpVectors(this.visualSnapStartPos, this.magneticTarget, smoothT);
             this.mesh.quaternion.copy(this.visualSnapStartQuat)
-                .slerp(this.visualSnapIdentityQuat, smoothT);
+                .slerp(this.magneticTargetQuat, smoothT);
             this.isVisualSnapAnimating = t < 1;
         } else {
             const alpha = 1 - Math.exp(-18 * Math.max(0, time.dt));
             this.mesh.position.lerp(this.magneticTarget, alpha);
+            this.mesh.quaternion.slerp(this.magneticTargetQuat, alpha);
         }
-        const settling = this.mesh.position.distanceToSquared(this.magneticTarget) > 0.000001;
-        if (!settling && !this.isVisualSnapAnimating) this.mesh.position.copy(this.magneticTarget);
+        const settling = this.mesh.position.distanceToSquared(this.magneticTarget) > 0.000001
+            || this.mesh.quaternion.angleTo(this.magneticTargetQuat) > 0.001;
+        if (!settling && !this.isVisualSnapAnimating) {
+            this.mesh.position.copy(this.magneticTarget);
+            this.mesh.quaternion.copy(this.magneticTargetQuat);
+        }
         return this.isVisualSnapAnimating || settling;
     }
 
     snapToGrid(animate: boolean = false) {
         if (animate) this.captureVisualWorldTransform();
-        this.sceneRoot.position.copy(this.snapPositionToGrid(this.sceneRoot.position));
-        // Controls already rotate in quarter turns around all three axes.
-        // Preserve that orientation so release matches the outlined voxel cells.
+        this.refreshGridPose();
+        this.sceneRoot.position.copy(this.snapPosition);
+        this.sceneRoot.quaternion.copy(this.snapQuaternion);
+        // Commit the accepted pose, including the previous orientation if a
+        // requested rotation could not fit, so release matches the outlines.
         if (animate) this.beginVisualSnapAnimation(Number.NaN);
         else this.resetVisualSnapAnimation();
-        this.onGridChanged?.();
+        this.refreshGridPose();
     }
 
     private snapPositionToGrid(position: THREE.Vector3) {
@@ -204,8 +219,17 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         return mesh;
     }
 
-    override doTransformChanged() {
+    private refreshGridPose() {
+        if (this.resolveGridPose) this.resolveGridPose();
+        else {
+            this.snapPosition.copy(this.snapPositionToGrid(this.sceneRoot.position));
+            this.snapQuaternion.copy(this.sceneRoot.quaternion);
+        }
         this.onGridChanged?.();
+    }
+
+    override doTransformChanged() {
+        this.refreshGridPose();
     }
 
     override doFocusedChanged(isHeld: boolean, isCentered: boolean) {
@@ -213,7 +237,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         if (this.isHeld !== isHeld) {
             this.isHeld = isHeld;
             if (!isHeld) this.snapToGrid(true);
-            else this.onGridChanged?.();
+            else this.refreshGridPose();
         }
     }
 
@@ -224,7 +248,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     setPosition(pos: THREE.Vector3): void {
         this.sceneRoot.position.copy(pos);
         this.resetVisualSnapAnimation();
-        this.onGridChanged?.();
+        this.refreshGridPose();
     }
 }
 

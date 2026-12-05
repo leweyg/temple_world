@@ -14,6 +14,8 @@ for (const file of ['code/resource_tree', 'fields/temple_field',
 context.level = JSON.parse(fs.readFileSync(path.join(__dirname,
     '../../../content/spaces/east/altars/east_altar_0.json'), 'utf8'));
 const puzzle = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
+// Existing motion checks run without board limits; bounded placement is tested below.
+for (const block of puzzle.blocks) block.isGameBound = false;
 const keys = () => [...puzzle.occupiedCells.keys()].sort();
 assert.equal(puzzle.occupiedCells.size, 12);
 assert.equal(puzzle.occupancyLines.visible, false);
@@ -50,8 +52,8 @@ for (let i = 0; i < pos.count; i += 24) {
 }
 block.sceneRoot.quaternion.identity();
 block.setPosition(new THREE.Vector3(3, 0, 0));
-assert.equal(puzzle.occupiedCells.size, 9, 'shared occupied cells have a single outline');
-assert(puzzle.occupiedCells.has('3,0,1'));
+assert.equal(puzzle.occupiedCells.size, 12, 'overlap attempts preserve all twelve distinct occupied cells');
+assert(!block.snapPosition.equals(new THREE.Vector3(3, 0, 0)), 'occupied endpoint is rejected');
 block.setPosition(new THREE.Vector3(-4.1, 0, 0));
 block.snapToGrid();
 assert(puzzle.occupiedCells.has('-4,0,0'));
@@ -176,3 +178,81 @@ assert(heldBlock.mesh.getWorldPosition(new THREE.Vector3()).distanceTo(visiblePo
 heldBlock.updateVisualSnapAnimation({timeVirtualCurrent: 20.3, dt: 0.2});
 assert(heldBlock.mesh.quaternion.angleTo(new THREE.Quaternion()) < 1e-6);
 console.log('Shuzzle occupancy, carry, goal, magnetism, release and interrupted rotation checks passed');
+
+// Small board fixtures make nearest-placement and boundary outcomes unambiguous.
+const sourceBoard = context.level[Object.keys(context.level)[0]].Board;
+context.collisionLevel = {test: {Board: {
+    Bounds: {min: {x: 0, y: 0, z: 0}, max: {x: 2, y: 2, z: 2}},
+    Goal: {...sourceBoard.Goal, Boxes: [{x: 2, y: 2, z: 2}]},
+    Blocks: [
+        {...sourceBoard.Blocks[0], Center: {x: 0, y: 1, z: 1}, Boxes: [{x: 0, y: 0, z: 0}]},
+        {...sourceBoard.Blocks[0], Center: {x: 1, y: 1, z: 1}, Boxes: [{x: 0, y: 0, z: 0}]}
+    ]
+}}};
+const bounded = vm.runInContext('new SpaceAltarShuzzleInstance(collisionLevel, new THREE.Group(), new ResourceTree())', context);
+const moving = bounded.blocks[0];
+moving.doFocusedChanged(true, false);
+moving.sceneRoot.position.set(1, 1, 1);
+moving.doTransformChanged();
+assert.deepEqual(moving.snapPosition.toArray(), [0, 1, 1], 'blocked tie retains last snap');
+assert.deepEqual(moving.sceneRoot.position.toArray(), [1, 1, 1], 'hand pose can move into blocked space');
+assert.equal(bounded.occupiedCells.size, 2, 'logical voxels never overlap');
+moving.updateVisualSnapAnimation({timeVirtualCurrent: 1, dt: 0.1});
+assert(moving.mesh.position.x < 0 && moving.mesh.position.x > -1,
+    'blocked visual follows hand but pulls toward the valid endpoint');
+moving.doFocusedChanged(false, false);
+assert.deepEqual(moving.sceneRoot.position.toArray(), [0, 1, 1], 'drop uses valid endpoint');
+moving.doFocusedChanged(true, false);
+moving.setPosition(new THREE.Vector3(1.3, 1, 1));
+assert.deepEqual(moving.snapPosition.toArray(), [2, 1, 1], 'nearest free pose replaces old snap when closer');
+for (const axis of ['x', 'y', 'z']) {
+    for (const outside of [-20, 20]) {
+        const attempted = new THREE.Vector3(1, 1, 1);
+        attempted[axis] = outside;
+        moving.setPosition(attempted);
+        assert.equal(moving.snapPosition[axis], outside < 0 ? 0 : 2, 'bound applies on each face');
+        assert(bounded.gridBounds.containsPoint(moving.snapPosition));
+    }
+}
+moving.setPosition(new THREE.Vector3(2, 2, 2));
+assert.deepEqual(moving.snapPosition.toArray(), [2, 2, 2], 'goal cells are free placement space');
+moving.isGameBound = false;
+moving.setPosition(new THREE.Vector3(-10, 4, 6));
+assert.deepEqual(moving.snapPosition.toArray(), [-10, 4, 6], 'unbound blocks can leave board');
+moving.setPosition(new THREE.Vector3(1, 1, 1));
+assert(!moving.snapPosition.equals(new THREE.Vector3(1, 1, 1)), 'unbound blocks still reject collisions');
+
+// Every voxel must fit, and impossible rotations preserve the previous pose.
+context.narrowLevel = {test: {Board: {
+    Bounds: {min: {x: 0, y: 0, z: 0}, max: {x: 1, y: 0, z: 0}},
+    Goal: sourceBoard.Goal,
+    Blocks: [{...sourceBoard.Blocks[0], Center: {x: 0, y: 0, z: 0},
+        Boxes: [{x: 0, y: 0, z: 0}, {x: 1, y: 0, z: 0}]}]
+}}};
+const narrow = vm.runInContext('new SpaceAltarShuzzleInstance(narrowLevel, new THREE.Group(), new ResourceTree())', context);
+const longBlock = narrow.blocks[0];
+longBlock.doFocusedChanged(true, false);
+longBlock.setPosition(new THREE.Vector3(1, 0, 0));
+assert.equal(longBlock.snapPosition.x, 0, 'pivot inside bounds does not allow protruding voxels');
+longBlock.applyRotationDelta(turn, 0);
+assert(longBlock.snapQuaternion.angleTo(new THREE.Quaternion()) < 1e-6, 'no fitting rotation retains accepted orientation');
+assert.equal(narrow.occupiedCells.size, 2);
+longBlock.doFocusedChanged(false, false);
+assert.equal(longBlock.sceneRoot.position.x, 0);
+assert(longBlock.sceneRoot.quaternion.angleTo(new THREE.Quaternion()) < 1e-6);
+// Verify the data-level opt-out too.
+context.narrowLevel.test.Board.Blocks[0].IsGameBound = false;
+const unbound = vm.runInContext('new SpaceAltarShuzzleInstance(narrowLevel, new THREE.Group(), new ResourceTree())', context);
+assert.equal(unbound.blocks[0].isGameBound, false);
+console.log('PASS: collision rejection, nearest valid snap, visual attraction, all bounds, goal exclusion, unbound opt-out and blocked rotation');
+// Full multi-voxel pieces: stress translations and rotations at board edges.
+const game = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
+for (let step = 0; step < 36; step++) {
+    const piece = game.blocks[step % game.blocks.length];
+    piece.setPosition(new THREE.Vector3((step * 7 % 19) - 9, (step * 3 % 13) - 4, (step % 9) - 3));
+    const axis = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)][step % 3];
+    piece.applyRotationDelta(new THREE.Quaternion().setFromAxisAngle(axis, Math.PI / 2), step);
+    assert.equal(game.occupiedCells.size, 12, 'all voxels remain distinct through moves and rotations');
+    for (const cell of game.occupiedCells.values()) assert(game.gridBounds.containsPoint(cell));
+}
+console.log('PASS: full puzzle pieces remain non-overlapping and in bounds across translations and rotations');

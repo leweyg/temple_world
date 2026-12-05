@@ -30,6 +30,8 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
         this.isSpaceAltarShuzzleInstance = true;
         var name = Object.keys(res)[0];
         var resData = res[name];
+        var bounds = resData.Board.Bounds;
+        this.gridBounds = new THREE.Box3(new THREE.Vector3(bounds.min.x, bounds.min.y, bounds.min.z), new THREE.Vector3(bounds.max.x, bounds.max.y, bounds.max.z));
         this.scene = new THREE.Object3D();
         this.scene.name = "ShuzzleInstance";
         this.scene.userData = this;
@@ -70,24 +72,102 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
             block.voxelCenters = rb.Boxes.map(function (box) {
                 return new THREE.Vector3(box.x, box.y, box.z);
             });
+            block.isGameBound = rb.IsGameBound !== false;
             block.onGridChanged = function () { return _this.updateOccupancy(); };
             this.blocks.push(block);
         }
+        var _loop_1 = function (block) {
+            block.resolveGridPose = function () { return _this.resolveBlockPose(block); };
+        };
+        for (var _b = 0, _c = this.blocks; _b < _c.length; _b++) {
+            var block = _c[_b];
+            _loop_1(block);
+        }
         this.updateOccupancy();
     }
+    SpaceAltarShuzzleInstance.prototype.cellsAt = function (block, position, rotation) {
+        return block.voxelCenters.map(function (center) { return center.clone().applyQuaternion(rotation).round().add(position); });
+    };
+    SpaceAltarShuzzleInstance.prototype.resolveBlockPose = function (block) {
+        var _this = this;
+        var blocked = new Set();
+        for (var _i = 0, _a = this.blocks; _i < _a.length; _i++) {
+            var other = _a[_i];
+            if (other === block)
+                continue;
+            for (var _b = 0, _c = this.cellsAt(other, other.snapPosition, other.snapQuaternion); _b < _c.length; _b++) {
+                var cell = _c[_b];
+                blocked.add("".concat(cell.x, ",").concat(cell.y, ",").concat(cell.z));
+            }
+        }
+        var rotation = block.sceneRoot.quaternion;
+        var offsets = this.cellsAt(block, new THREE.Vector3(), rotation);
+        var valid = function (position) { return offsets.every(function (offset) {
+            var cell = offset.clone().add(position);
+            return (!block.isGameBound || _this.gridBounds.containsPoint(cell))
+                && !blocked.has("".concat(cell.x, ",").concat(cell.y, ",").concat(cell.z));
+        }); };
+        var desired = block.sceneRoot.position.clone();
+        var rounded = desired.clone().round();
+        if (valid(rounded)) {
+            block.snapPosition.copy(rounded);
+            block.snapQuaternion.copy(rotation);
+            return;
+        }
+        // Inclusive bounds describe voxel centers, so constrain every voxel,
+        // not just the block's pivot. Unbound blocks still collide with blocks.
+        var origins = this.gridBounds.clone();
+        var shapeBounds = new THREE.Box3().setFromPoints(offsets);
+        origins.min.sub(shapeBounds.min).ceil();
+        origins.max.sub(shapeBounds.max).floor();
+        if (!block.isGameBound) {
+            // Find a finite upper bound for the nearest free position. There are
+            // at most blocked.size * offsets.length forbidden integer origins.
+            var probe = rounded.clone();
+            for (var i = 0; i <= blocked.size * offsets.length; i++) {
+                probe.x = rounded.x + i;
+                if (valid(probe))
+                    break;
+            }
+            var radius = Math.ceil(probe.distanceTo(desired));
+            origins.min.copy(desired).addScalar(-radius).ceil();
+            origins.max.copy(desired).addScalar(radius).floor();
+        }
+        var candidates = [];
+        for (var x = origins.min.x; x <= origins.max.x; x++) {
+            for (var y = origins.min.y; y <= origins.max.y; y++) {
+                for (var z = origins.min.z; z <= origins.max.z; z++) {
+                    candidates.push(new THREE.Vector3(x, y, z));
+                }
+            }
+        }
+        // Search outward from the last snap. Pick the closest valid endpoint to
+        // the hand; equal-distance choices favor staying near the previous snap.
+        candidates.sort(function (a, b) { return a.distanceToSquared(block.snapPosition) - b.distanceToSquared(block.snapPosition); });
+        var nearest = null;
+        var bestDistance = Infinity;
+        for (var _d = 0, candidates_1 = candidates; _d < candidates_1.length; _d++) {
+            var position = candidates_1[_d];
+            var distance = position.distanceToSquared(desired);
+            if (distance < bestDistance - 1e-8 && valid(position)) {
+                nearest = position;
+                bestDistance = distance;
+            }
+        }
+        if (nearest) {
+            block.snapPosition.copy(nearest);
+            block.snapQuaternion.copy(rotation);
+        }
+        // If the rotated shape cannot fit anywhere, retain its last valid pose.
+    };
     SpaceAltarShuzzleInstance.prototype.updateOccupancy = function () {
         var _this = this;
         this.occupiedCells.clear();
         var outlinedCells = new Map();
         for (var _i = 0, _a = this.blocks; _i < _a.length; _i++) {
             var block = _a[_i];
-            block.sceneRoot.updateMatrix();
-            for (var _b = 0, _c = block.voxelCenters; _b < _c.length; _b++) {
-                var localCenter = _c[_b];
-                // Use the logical transform, not the mesh's temporary animation offset.
-                // Carrying can move continuously; round each transformed voxel center
-                // to its nearest fixed cell, also removing quarter-turn floating-point drift.
-                var cell = localCenter.clone().applyMatrix4(block.sceneRoot.matrix).round();
+            for (var _b = 0, _c = this.cellsAt(block, block.snapPosition, block.snapQuaternion); _b < _c.length; _b++) {
+                var cell = _c[_b];
                 var key = "".concat(cell.x, ",").concat(cell.y, ",").concat(cell.z);
                 this.occupiedCells.set(key, cell);
                 if (block.isHeld)
