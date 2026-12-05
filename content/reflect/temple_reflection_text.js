@@ -1,5 +1,6 @@
 import { ResourceInstance } from "../code/resource_tree.js";
 import { TempleFieldBase } from "../fields/temple_field.js";
+import * as THREE from 'three';
 var RefInst = /** @class */ (function () {
     function RefInst() {
         this.name = "";
@@ -25,6 +26,7 @@ var TempleReflectionText = /** @class */ (function () {
         whole.name = "scenes/resources";
         whole.children = [scenes, reses];
         var html = '';
+        html += '<div style="font-size: 16px; margin-bottom: 10px;">~self</div>';
         html += '<div style="display: flex; gap: 4px; margin-bottom: 12px;">';
         html += '<button id="devmenu-tab-btn-focus" onclick="window.selectDevMenuTab(\'focus\')" style="padding: 6px 10px; background: #555; color: #fff; border: 1px solid #666; cursor: pointer; font-family: monospace; font-size: 12px;">Focus</button>';
         html += '<button id="devmenu-tab-btn-scene" onclick="window.selectDevMenuTab(\'scene\')" style="padding: 6px 10px; background: transparent; color: #aaa; border: 1px solid #666; cursor: pointer; font-family: monospace; font-size: 12px;">Scene</button>';
@@ -140,6 +142,16 @@ var TempleReflectionText = /** @class */ (function () {
         var html = '';
         html += '<div style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #666;">';
         html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Avatar Focus</div>';
+        var avatarPosition = world.avatar.scene.getWorldPosition(new THREE.Vector3());
+        var camera = world.avatar.view.cameraThree;
+        var cameraPosition = camera.getWorldPosition(new THREE.Vector3());
+        var orientation = new THREE.Euler().setFromQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()), 'YXZ');
+        var positionText = function (v) { return "x ".concat(v.x.toFixed(3), ", y ").concat(v.y.toFixed(3), ", z ").concat(v.z.toFixed(3)); };
+        var degrees = function (angle) { return THREE.MathUtils.radToDeg(angle).toFixed(1) + '°'; };
+        html += '<div style="color: #ccc; margin-bottom: 4px;">Avatar world position: ' + positionText(avatarPosition) + '</div>';
+        html += '<div style="color: #ccc; margin-bottom: 4px;">Camera world position: ' + positionText(cameraPosition) + '</div>';
+        html += '<div style="color: #ccc; margin-bottom: 8px;">Camera world orientation (YXZ): yaw ' + degrees(orientation.y)
+            + ', pitch ' + degrees(orientation.x) + ', roll ' + degrees(orientation.z) + '</div>';
         html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 4px;">Centered field: ' + this.describeFocusField(focusedField) + '</div>';
         html += '<div style="font-size: 12px; color: #ccc;">Held field: ' + this.describeFocusField(heldField) + '</div>';
         html += '</div>';
