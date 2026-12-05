@@ -200,6 +200,8 @@ class TempleSpaceKalaChakra {
         const depthMesh = new THREE.Mesh(geometry, this.depthMaterial);
         depthMesh.name = `${name} depth prepass`;
         depthMesh.renderOrder = -2;
+        depthMesh.raycast = () => {}; // Rendering-only duplicate; the parent supplies collision.
+        depthMesh.userData.cameraCollision = false;
         mesh.renderOrder = -1;
         mesh.add(depthMesh);
         this.scene.add(mesh);

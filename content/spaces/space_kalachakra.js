@@ -194,6 +194,8 @@ var TempleSpaceKalaChakra = /** @class */ (function () {
         var depthMesh = new THREE.Mesh(geometry, this.depthMaterial);
         depthMesh.name = "".concat(name, " depth prepass");
         depthMesh.renderOrder = -2;
+        depthMesh.raycast = function () { }; // Rendering-only duplicate; the parent supplies collision.
+        depthMesh.userData.cameraCollision = false;
         mesh.renderOrder = -1;
         mesh.add(depthMesh);
         this.scene.add(mesh);

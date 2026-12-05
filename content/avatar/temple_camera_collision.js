@@ -13,19 +13,19 @@ var TempleCameraCollision = /** @class */ (function () {
         var triangles = [];
         var triangleBounds = new THREE.Box3();
         var visit = function (object) {
-            var _a;
+            var _a, _b;
             if (ignored.indexOf(object) >= 0 || object.userData.cameraCollision === false)
                 return;
             if (!object.visible && object.userData.cameraCollision !== true)
                 return;
             var mesh = object;
-            if (mesh.isMesh && mesh.raycast === THREE.Mesh.prototype.raycast) {
+            if (mesh.isMesh && (mesh.raycast === THREE.Mesh.prototype.raycast || mesh.userData.cameraCollisionGeometry)) {
                 var materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
                 if (materials.some(function (material) { return material.colorWrite; })) {
-                    var geometry = mesh.geometry;
+                    var geometry = (_a = mesh.userData.cameraCollisionGeometry) !== null && _a !== void 0 ? _a : mesh.geometry;
                     if (!geometry.boundingBox)
                         geometry.computeBoundingBox();
-                    var bounds = (_a = geometry.boundingBox) === null || _a === void 0 ? void 0 : _a.clone().applyMatrix4(mesh.matrixWorld);
+                    var bounds = (_b = geometry.boundingBox) === null || _b === void 0 ? void 0 : _b.clone().applyMatrix4(mesh.matrixWorld);
                     var positions_1 = geometry.getAttribute('position');
                     if ((bounds === null || bounds === void 0 ? void 0 : bounds.intersectsBox(region)) && positions_1) {
                         var indices_1 = geometry.index;
@@ -45,8 +45,8 @@ var TempleCameraCollision = /** @class */ (function () {
                     }
                 }
             }
-            for (var _i = 0, _b = object.children; _i < _b.length; _i++) {
-                var child = _b[_i];
+            for (var _i = 0, _c = object.children; _i < _c.length; _i++) {
+                var child = _c[_i];
                 visit(child);
             }
         };

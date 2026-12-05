@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 var TempleSpaceMapBuilder = /** @class */ (function () {
     function TempleSpaceMapBuilder(parentScene) {
+        var _this = this;
         this.surfaceShape = [343, 343];
+        this.miniatureGeometry = null;
         this.hologram = null;
         this.hologramHeading = null;
         this.hologramMesh = null;
@@ -48,6 +50,34 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.mesh = new THREE.Mesh(geometry, this.mainMaterial);
         this.mesh.position.set(0, 0, this.startOffsetZ);
         this.scene.add(this.mesh);
+        // GPU height displacement is visual only; preserve the existing flat
+        // CPU collision surface using two triangles instead of the dense grid.
+        geometry.computeBoundingBox();
+        var bounds = geometry.boundingBox;
+        var collisionGeometry = new THREE.PlaneGeometry(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+        collisionGeometry.rotateX(-Math.PI / 2);
+        collisionGeometry.translate((bounds.min.x + bounds.max.x) / 2, 0, (bounds.min.z + bounds.max.z) / 2);
+        var uv = collisionGeometry.getAttribute('uv');
+        var uvScale = (this.surfaceShape[0] - 1) / this.surfaceShape[0];
+        for (var i = 0; i < uv.count; i++)
+            uv.setXY(i, uv.getX(i) * uvScale, uv.getY(i) * uvScale + 1 - uvScale);
+        collisionGeometry.computeBoundingBox();
+        collisionGeometry.computeBoundingSphere();
+        this.mesh.userData.cameraCollisionGeometry = collisionGeometry;
+        var collisionProxy = new THREE.Mesh(collisionGeometry, this.mainMaterial);
+        this.mesh.raycast = function (raycaster, hits) {
+            collisionProxy.matrixWorld.copy(_this.mesh.matrixWorld);
+            var first = hits.length;
+            collisionProxy.raycast(raycaster, hits);
+            for (var i = first; i < hits.length; i++)
+                hits[i].object = _this.mesh;
+        };
+        parentScene.addEventListener('removed', function () {
+            var _a;
+            collisionGeometry.dispose();
+            (_a = _this.miniatureGeometry) === null || _a === void 0 ? void 0 : _a.dispose();
+            _this.miniatureGeometry = null;
+        });
     }
     TempleSpaceMapBuilder.prototype.hologramPitchFade = function (camera) {
         var forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
@@ -96,7 +126,7 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
             this.hologramMaterial.depthWrite = false;
             this.hologramMaterial.depthTest = false;
             this.hologramMaterial.blending = THREE.AdditiveBlending;
-            this.hologramMesh = new THREE.Mesh(this.mesh.geometry, this.hologramMaterial);
+            this.hologramMesh = new THREE.Mesh(this.getMiniatureGeometry(), this.hologramMaterial);
             this.hologramMesh.name = 'Sky terrain contours';
             this.hologramMesh.raycast = function () { };
             this.hologramMesh.userData.cameraCollision = false;
@@ -166,7 +196,7 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
             this.floorMaterial.depthWrite = false;
             this.floorMaterial.depthTest = true;
             this.floorMaterial.blending = THREE.AdditiveBlending;
-            this.floorTerrain = new THREE.Mesh(this.mesh.geometry, this.floorMaterial);
+            this.floorTerrain = new THREE.Mesh(this.getMiniatureGeometry(), this.floorMaterial);
             this.floorTerrain.name = 'First floor terrain contours';
             this.floorTerrain.matrixAutoUpdate = false;
             this.floorTerrain.raycast = function () { };
@@ -253,6 +283,16 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.hologram.updateWorldMatrix(true, true);
         this.hologram.getWorldPosition(this.hologramTempleMaterial.uniforms.cropCenter.value);
     };
+    TempleSpaceMapBuilder.prototype.getMiniatureGeometry = function () {
+        if (!this.miniatureGeometry) {
+            var data = this.mapGridVertices(87);
+            this.miniatureGeometry = new THREE.BufferGeometry();
+            this.miniatureGeometry.setAttribute('position', new THREE.BufferAttribute(data.vertices, 3));
+            this.miniatureGeometry.setAttribute('uv', new THREE.BufferAttribute(data.uv, 2));
+            this.miniatureGeometry.setIndex(data.indices);
+        }
+        return this.miniatureGeometry;
+    };
     TempleSpaceMapBuilder.prototype.indexFromXY = function (x, y) {
         return (y * this.surfaceShape[0]) + x;
     };
@@ -317,26 +357,29 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         });
         return material;
     };
-    TempleSpaceMapBuilder.prototype.mapGridVertices = function () {
+    TempleSpaceMapBuilder.prototype.mapGridVertices = function (resolution) {
+        if (resolution === void 0) { resolution = this.surfaceShape[0]; }
         var points = [];
         var indices = [];
         var uvs = [];
-        var gridShape = this.surfaceShape;
+        var gridShape = [resolution, resolution];
+        var step = (this.surfaceShape[0] - 1) / (resolution - 1);
+        var indexFromXY = function (x, y) { return y * resolution + x; };
         function inv1(v) {
             return 1.0 - v;
         }
         for (var gy = 0; gy < gridShape[0]; gy++) {
             for (var gx = 0; gx < gridShape[1]; gx++) {
-                points.push(this.posFromXY(gx, gy));
-                uvs.push((gx / gridShape[0]));
-                uvs.push(inv1(gy / gridShape[1])); // TODO: x/(shape-1)
+                points.push(this.posFromXY(gx * step, gy * step));
+                uvs.push((gx * step / this.surfaceShape[0]));
+                uvs.push(inv1(gy * step / this.surfaceShape[1])); // TODO: x/(shape-1)
                 if ((gx > 0) && (gy > 0)) {
-                    indices.push(this.indexFromXY(gy - 1, gx - 1));
-                    indices.push(this.indexFromXY(gy - 0, gx - 0));
-                    indices.push(this.indexFromXY(gy - 1, gx - 0));
-                    indices.push(this.indexFromXY(gy - 0, gx - 0));
-                    indices.push(this.indexFromXY(gy - 1, gx - 1));
-                    indices.push(this.indexFromXY(gy - 0, gx - 1));
+                    indices.push(indexFromXY(gy - 1, gx - 1));
+                    indices.push(indexFromXY(gy - 0, gx - 0));
+                    indices.push(indexFromXY(gy - 1, gx - 0));
+                    indices.push(indexFromXY(gy - 0, gx - 0));
+                    indices.push(indexFromXY(gy - 1, gx - 1));
+                    indices.push(indexFromXY(gy - 0, gx - 1));
                 }
             }
         }

@@ -9,6 +9,7 @@ class TempleSpaceMapBuilder {
     texture : THREE.Texture;
     mesh : THREE.Mesh;
     mainMaterial : THREE.Material;
+    private miniatureGeometry: THREE.BufferGeometry | null = null;
     private hologram: THREE.Group | null = null;
     private hologramHeading: THREE.Group | null = null;
     private hologramMesh: THREE.Mesh | null = null;
@@ -78,7 +79,7 @@ class TempleSpaceMapBuilder {
             this.hologramMaterial.depthWrite = false;
             this.hologramMaterial.depthTest = false;
             this.hologramMaterial.blending = THREE.AdditiveBlending;
-            this.hologramMesh = new THREE.Mesh(this.mesh.geometry, this.hologramMaterial);
+            this.hologramMesh = new THREE.Mesh(this.getMiniatureGeometry(), this.hologramMaterial);
             this.hologramMesh.name = 'Sky terrain contours';
             this.hologramMesh.raycast = () => {};
             this.hologramMesh.userData.cameraCollision = false;
@@ -145,7 +146,7 @@ class TempleSpaceMapBuilder {
             this.floorMaterial.depthWrite = false;
             this.floorMaterial.depthTest = true;
             this.floorMaterial.blending = THREE.AdditiveBlending;
-            this.floorTerrain = new THREE.Mesh(this.mesh.geometry, this.floorMaterial);
+            this.floorTerrain = new THREE.Mesh(this.getMiniatureGeometry(), this.floorMaterial);
             this.floorTerrain.name = 'First floor terrain contours';
             this.floorTerrain.matrixAutoUpdate = false;
             this.floorTerrain.raycast = () => {};
@@ -275,6 +276,42 @@ class TempleSpaceMapBuilder {
         this.mesh = new THREE.Mesh( geometry, this.mainMaterial );
         this.mesh.position.set(0,0,this.startOffsetZ)
         this.scene.add( this.mesh );
+        // GPU height displacement is visual only; preserve the existing flat
+        // CPU collision surface using two triangles instead of the dense grid.
+        geometry.computeBoundingBox();
+        const bounds = geometry.boundingBox!;
+        const collisionGeometry = new THREE.PlaneGeometry(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+        collisionGeometry.rotateX(-Math.PI / 2);
+        collisionGeometry.translate((bounds.min.x + bounds.max.x) / 2, 0, (bounds.min.z + bounds.max.z) / 2);
+        const uv = collisionGeometry.getAttribute('uv');
+        const uvScale = (this.surfaceShape[0] - 1) / this.surfaceShape[0];
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uvScale, uv.getY(i) * uvScale + 1 - uvScale);
+        collisionGeometry.computeBoundingBox();
+        collisionGeometry.computeBoundingSphere();
+        this.mesh.userData.cameraCollisionGeometry = collisionGeometry;
+        const collisionProxy = new THREE.Mesh(collisionGeometry, this.mainMaterial);
+        this.mesh.raycast = (raycaster, hits) => {
+            collisionProxy.matrixWorld.copy(this.mesh.matrixWorld);
+            const first = hits.length;
+            collisionProxy.raycast(raycaster, hits);
+            for (let i = first; i < hits.length; i++) hits[i].object = this.mesh;
+        };
+        parentScene.addEventListener('removed', () => {
+            collisionGeometry.dispose();
+            this.miniatureGeometry?.dispose();
+            this.miniatureGeometry = null;
+        });
+    }
+
+    private getMiniatureGeometry() {
+        if (!this.miniatureGeometry) {
+            const data = this.mapGridVertices(87);
+            this.miniatureGeometry = new THREE.BufferGeometry();
+            this.miniatureGeometry.setAttribute('position', new THREE.BufferAttribute(data.vertices, 3));
+            this.miniatureGeometry.setAttribute('uv', new THREE.BufferAttribute(data.uv, 2));
+            this.miniatureGeometry.setIndex(data.indices);
+        }
+        return this.miniatureGeometry;
     }
 
     indexFromXY(x:number,y:number) {
@@ -458,28 +495,30 @@ class TempleSpaceMapBuilder {
         return material;
     }
 
-    mapGridVertices() {
+    mapGridVertices(resolution = this.surfaceShape[0]) {
         const points = [];
         const indices = [];
         const uvs = [];
-        const gridShape = this.surfaceShape;
+        const gridShape = [resolution, resolution];
+        const step = (this.surfaceShape[0] - 1) / (resolution - 1);
+        const indexFromXY = (x: number, y: number) => y * resolution + x;
         function inv1(v:number) {
             return 1.0 - v;
         }
         for (var gy=0; gy<gridShape[0]; gy++) {
             for (var gx=0; gx<gridShape[1]; gx++) {
-                points.push( this.posFromXY(gx,gy) );
-                uvs.push( ( gx / gridShape[0] ) );
-                uvs.push( inv1( gy / gridShape[1] ) ); // TODO: x/(shape-1)
+                points.push( this.posFromXY(gx * step,gy * step) );
+                uvs.push( ( gx * step / this.surfaceShape[0] ) );
+                uvs.push( inv1( gy * step / this.surfaceShape[1] ) ); // TODO: x/(shape-1)
 
                 if ((gx>0) && (gy > 0)) {
-                    indices.push( this.indexFromXY(gy-1,gx-1));
-                    indices.push( this.indexFromXY(gy-0,gx-0));
-                    indices.push( this.indexFromXY(gy-1,gx-0));
+                    indices.push( indexFromXY(gy-1,gx-1));
+                    indices.push( indexFromXY(gy-0,gx-0));
+                    indices.push( indexFromXY(gy-1,gx-0));
 
-                    indices.push( this.indexFromXY(gy-0,gx-0));
-                    indices.push( this.indexFromXY(gy-1,gx-1));
-                    indices.push( this.indexFromXY(gy-0,gx-1));
+                    indices.push( indexFromXY(gy-0,gx-0));
+                    indices.push( indexFromXY(gy-1,gx-1));
+                    indices.push( indexFromXY(gy-0,gx-1));
                 }
             }
         }

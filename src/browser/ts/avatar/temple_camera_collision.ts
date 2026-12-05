@@ -15,10 +15,10 @@ class TempleCameraCollision {
             if (ignored.indexOf(object) >= 0 || object.userData.cameraCollision === false) return;
             if (!object.visible && object.userData.cameraCollision !== true) return;
             const mesh = object as THREE.Mesh;
-            if (mesh.isMesh && mesh.raycast === THREE.Mesh.prototype.raycast) {
+            if (mesh.isMesh && (mesh.raycast === THREE.Mesh.prototype.raycast || mesh.userData.cameraCollisionGeometry)) {
                 const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
                 if (materials.some(material => material.colorWrite)) {
-                    const geometry = mesh.geometry;
+                    const geometry: THREE.BufferGeometry = mesh.userData.cameraCollisionGeometry ?? mesh.geometry;
                     if (!geometry.boundingBox) geometry.computeBoundingBox();
                     const bounds = geometry.boundingBox?.clone().applyMatrix4(mesh.matrixWorld);
                     const positions = geometry.getAttribute('position');

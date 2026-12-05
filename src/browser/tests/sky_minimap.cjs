@@ -12,6 +12,24 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, '../../../content/spaces/sp
 const parent = new THREE.Group();
 context.parent = parent;
 const map = vm.runInContext('new TempleSpaceMapBuilder(parent)', context);
+// The inexpensive proxy preserves the old flat ground hit surface.
+const originalGround = new THREE.Mesh(map.mesh.geometry, map.mainMaterial);
+map.mesh.updateWorldMatrix(true, false);
+originalGround.matrixWorld.copy(map.mesh.matrixWorld);
+for (const point of [new THREE.Vector3(0.3, 10, 1.7), new THREE.Vector3(-80, 5, -70), new THREE.Vector3(300, 4, 0)]) {
+    const ray = new THREE.Raycaster(point, new THREE.Vector3(0, -1, 0));
+    const oldHits = [], newHits = [];
+    originalGround.raycast(ray, oldHits);
+    map.mesh.raycast(ray, newHits);
+    assert.equal(newHits.length > 0, oldHits.length > 0);
+    if (oldHits.length) {
+        assert(newHits[0].point.distanceTo(oldHits[0].point) < 1e-7);
+        assert(Math.abs(newHits[0].distance - oldHits[0].distance) < 1e-7);
+        assert(newHits[0].uv.distanceTo(oldHits[0].uv) < 1e-6);
+        assert.equal(newHits[0].object, map.mesh);
+    }
+}
+assert.equal(map.mesh.userData.cameraCollisionGeometry.index.count, 6);
 const camera = new THREE.PerspectiveCamera(40, 1.6, 0.05, 1000);
 const player = new THREE.Vector3(3, 0, 6);
 const look = (pitch, yaw = 0) => {
@@ -35,7 +53,7 @@ look(33);
 assert(map.hologram.getWorldPosition(new THREE.Vector3()).distanceTo(anchorAtFadeMidpoint) < 1e-9);
 const lowerPitchProjection = anchorAtFadeMidpoint.clone().project(camera);
 assert(lowerPitchProjection.y > 0, 'user can aim below the map center by lowering pitch');
-assert.equal(map.hologramMesh.geometry, map.mesh.geometry, 'reuse terrain geometry');
+assert(map.hologramMesh.geometry.index.count < map.mesh.geometry.index.count / 15, 'miniature uses lighter shared terrain mesh');
 assert.equal(map.hologramMaterial.uniforms.displacementTexture.value, map.texture);
 assert.equal(map.mainMaterial.uniforms.uHologram.value, 0, 'solid terrain remains unchanged');
 assert.equal(map.hologramMaterial.depthWrite, false);
@@ -123,7 +141,7 @@ assert(map.floorHologram.position.equals(floorLayout.position));
 assert.equal(map.floorMaterial.uniforms.uHologramCropRadius.value, 0, 'floor map is uncropped');
 assert.equal(map.floorMaterial.depthTest, true, 'world geometry can occlude floor hologram');
 assert.equal(map.floorHologram.userData.cameraCollision, false);
-assert.equal(map.floorTerrain.geometry, map.mesh.geometry);
+assert.equal(map.floorTerrain.geometry, map.hologramMesh.geometry);
 assert.equal(map.floorTemple.geometry, templeLines.geometry);
 const floorMapCenter = map.floorTemple.localToWorld(floorLayout.center.clone());
 assert(floorMapCenter.distanceTo(templeParent.localToWorld(floorLayout.position.clone())) < 1e-8,
