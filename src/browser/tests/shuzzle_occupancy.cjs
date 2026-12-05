@@ -343,7 +343,7 @@ for (const block of game.blocks) {
             - (uv.getY(i + 1) - uv.getY(i)) * (uv.getX(i + 2) - uv.getX(i));
         assert(Math.abs(area) > 0, 'normal mapping has nondegenerate UVs on every triangle');
     }
-    assert.equal(block.matDefault.color.getHex(), 0xffffff);
+    assert.equal(block.matDefault.color.getHex(), 0xc47d24);
     assert.equal(block.matCentered.color.getHex(), 0xb8efad);
     assert.equal(block.matHeld.color.getHex(), 0xadccff);
 }
@@ -415,3 +415,60 @@ solvedCheck.occupiedCells.delete(firstGoal);
 solvedCheck.occupiedCells.set('999,0,0', new THREE.Vector3());
 assert.equal(solvedCheck.isSolved, false, 'equal cell count outside goal is not solved');
 console.log('PASS: exact goal coverage and orange goal outline');
+
+const colorCheck = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
+colorCheck.goalCells = new Set(colorCheck.occupiedCells.keys());
+colorCheck.updateOccupancy();
+assert(colorCheck.isSolved);
+for (const piece of colorCheck.blocks) assert.equal(piece.matDefault.color.getHex(), 0xe2942c);
+colorCheck.goalCells.delete([...colorCheck.goalCells][0]);
+colorCheck.updateOccupancy();
+for (const piece of colorCheck.blocks) {
+    assert.equal(piece.matDefault.color.getHex(), 0xc47d24);
+    assert.equal(piece.matCentered.color.getHex(), 0xb8efad);
+    assert.equal(piece.matHeld.color.getHex(), 0xadccff);
+}
+console.log('PASS: bricks brighten on solve and darken when unsolved, preserving interaction colors');
+
+const celebration = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
+let solveEvents = 0;
+celebration.onSolved = () => solveEvents++;
+const completingBlock = celebration.blocks[0];
+completingBlock.doFocusedChanged(true, true);
+celebration.goalCells = new Set(celebration.occupiedCells.keys());
+celebration.updateOccupancy();
+assert(completingBlock.isHeld, 'solve feedback appears before release');
+assert.equal(solveEvents, 1);
+for (const piece of celebration.blocks) {
+    for (const material of [piece.matDefault, piece.matCentered, piece.matHeld]) {
+        assert.equal(material.color.getHex(), material === piece.matHeld
+            ? new THREE.Color(0xe2942c).multiplyScalar(0.85).getHex()
+            : material === piece.matCentered ? new THREE.Color(0xe2942c).multiplyScalar(0.93).getHex() : 0xe2942c);
+        assert.equal(material.emissive.getHex(), 0xe2942c);
+        assert(material.emissiveIntensity > 0);
+    }
+}
+completingBlock.doFocusedChanged(false, true);
+assert(completingBlock.matCentered.emissiveIntensity > 0, 'release alone does not clear solve glow');
+completingBlock.doFocusedChanged(false, false);
+celebration.updateOccupancy();
+for (const piece of celebration.blocks) {
+    assert.equal(piece.matDefault.color.getHex(), 0xe2942c);
+    assert.equal(piece.matCentered.color.getHex(), new THREE.Color(0xe2942c).multiplyScalar(0.93).getHex());
+    for (const material of [piece.matDefault, piece.matCentered, piece.matHeld]) assert(material.emissiveIntensity > 0);
+}
+assert(completingBlock.matDefault.emissiveIntensity > 0, 'centered changes preserve solved glow');
+assert.equal(solveEvents, 1, 'remaining solved does not keep extending animation time');
+celebration.goalCells.delete([...celebration.goalCells][0]);
+celebration.updateOccupancy();
+for (const piece of celebration.blocks) {
+    assert.equal(piece.matDefault.color.getHex(), 0xc47d24);
+    assert.equal(piece.matCentered.color.getHex(), 0xb8efad);
+    assert.equal(piece.matHeld.color.getHex(), 0xadccff);
+    for (const material of [piece.matDefault, piece.matCentered, piece.matHeld]) assert.equal(material.emissiveIntensity, 0);
+}
+console.log('PASS: solved glow persists across focus changes, darkens held blocks, and clears only when unsolved');
+
+celebration.goalCells = new Set(celebration.occupiedCells.keys());
+celebration.updateOccupancy();
+assert.equal(solveEvents, 2, 'solving again triggers another animation window');

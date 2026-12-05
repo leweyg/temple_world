@@ -16,6 +16,8 @@ class SpaceAltarShuzzleInstance {
     private goalOutlineColor = new THREE.Color(0x33dd66);
     private occupiedOutlineColor = new THREE.Color(0xffaa33);
     private voxelEdges: THREE.BufferAttribute;
+    private wasSolved = false;
+    onSolved: (() => void) | null = null;
 
     isSpaceAltarShuzzleInstance : boolean = true;
 
@@ -181,6 +183,14 @@ class SpaceAltarShuzzleInstance {
                 this.occupiedCells.set(key, cell);
                 if (block.isHeld) outlinedCells.set(key, cell);
             }
+        }
+        const solved = this.isSolved;
+        const justSolved = solved && !this.wasSolved;
+        this.wasSolved = solved;
+        if (justSolved) this.onSolved?.();
+        for (const block of this.blocks) {
+            block.setPuzzleSolved(solved);
+            block.setSolveHighlight(solved);
         }
         const positions = new Float32Array(outlinedCells.size * this.voxelEdges.count * 3);
         const colors = new Float32Array(positions.length);

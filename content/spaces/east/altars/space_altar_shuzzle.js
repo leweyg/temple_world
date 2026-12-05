@@ -27,6 +27,8 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
         this.goalCells = new Set();
         this.goalOutlineColor = new THREE.Color(0x33dd66);
         this.occupiedOutlineColor = new THREE.Color(0xffaa33);
+        this.wasSolved = false;
+        this.onSolved = null;
         this.isSpaceAltarShuzzleInstance = true;
         var name = Object.keys(res)[0];
         var resData = res[name];
@@ -179,17 +181,28 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
     });
     SpaceAltarShuzzleInstance.prototype.updateOccupancy = function () {
         var _this = this;
+        var _a;
         this.occupiedCells.clear();
         var outlinedCells = new Map();
-        for (var _i = 0, _a = this.blocks; _i < _a.length; _i++) {
-            var block = _a[_i];
-            for (var _b = 0, _c = this.cellsAt(block, block.snapPosition, block.snapQuaternion); _b < _c.length; _b++) {
-                var cell = _c[_b];
+        for (var _i = 0, _b = this.blocks; _i < _b.length; _i++) {
+            var block = _b[_i];
+            for (var _c = 0, _d = this.cellsAt(block, block.snapPosition, block.snapQuaternion); _c < _d.length; _c++) {
+                var cell = _d[_c];
                 var key = "".concat(cell.x, ",").concat(cell.y, ",").concat(cell.z);
                 this.occupiedCells.set(key, cell);
                 if (block.isHeld)
                     outlinedCells.set(key, cell);
             }
+        }
+        var solved = this.isSolved;
+        var justSolved = solved && !this.wasSolved;
+        this.wasSolved = solved;
+        if (justSolved)
+            (_a = this.onSolved) === null || _a === void 0 ? void 0 : _a.call(this);
+        for (var _e = 0, _f = this.blocks; _e < _f.length; _e++) {
+            var block = _f[_e];
+            block.setPuzzleSolved(solved);
+            block.setSolveHighlight(solved);
         }
         var positions = new Float32Array(outlinedCells.size * this.voxelEdges.count * 3);
         var colors = new Float32Array(positions.length);

@@ -30,6 +30,8 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     sceneRoot: THREE.Group;
     voxelCenters: THREE.Vector3[] = [];
     isHeld: boolean = false;
+    private puzzleSolved = false;
+    private solveHighlight = false;
     // sceneRoot follows the user's hand; these are the accepted logical grid pose.
     snapPosition = new THREE.Vector3();
     snapQuaternion = new THREE.Quaternion();
@@ -77,7 +79,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         this.is_focusable = true;
         this.resourceParent.resourceAddChild(this);
 
-        // Share both texture maps across white, hover-green and held-blue states.
+        // Share both texture maps across orange, hover-green and held-blue states.
         SpaceAltarShuzzleBlock.loadTileTextures();
         const surface = {
             map: SpaceAltarShuzzleBlock.tileMap,
@@ -86,7 +88,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
             roughness: 0.75,
             metalness: 0,
         };
-        this.matDefault = new THREE.MeshStandardMaterial({ ...surface, color: 0xffffff });
+        this.matDefault = new THREE.MeshStandardMaterial({ ...surface, color: 0xc47d24 });
         this.matCentered = new THREE.MeshStandardMaterial({ ...surface, color: 0xb8efad });
         this.matHeld = new THREE.MeshStandardMaterial({ ...surface, color: 0xadccff });
 
@@ -186,6 +188,31 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         // The pulse samples existing virtual time only. Ordinary snap/easing may
         // request more frames, but the sine animation itself must never do so.
         return this.isVisualSnapAnimating || settling;
+    }
+
+    setPuzzleSolved(solved: boolean) {
+        this.puzzleSolved = solved;
+        this.updateStateColors();
+    }
+
+    setSolveHighlight(active: boolean) {
+        this.solveHighlight = active;
+        this.updateStateColors();
+    }
+
+    private updateStateColors() {
+        const materials = [this.matDefault, this.matCentered, this.matHeld] as THREE.MeshStandardMaterial[];
+        const colors = [this.puzzleSolved ? 0xe2942c : 0xc47d24, 0xb8efad, 0xadccff];
+        materials.forEach((material, index) => {
+            material.color.setHex(this.solveHighlight ? 0xe2942c : colors[index]);
+            material.emissive.setHex(this.solveHighlight ? 0xe2942c : 0x000000);
+            material.emissiveIntensity = this.solveHighlight ? 0.225 : 0;
+            if (this.solveHighlight && index > 0) {
+                const brightness = index === 2 ? 0.85 : 0.93;
+                material.color.multiplyScalar(brightness);
+                material.emissiveIntensity *= brightness;
+            }
+        });
     }
 
     getLogicalVoxelPose() {

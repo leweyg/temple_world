@@ -59,7 +59,7 @@ var TempleSpace = /** @class */ (function () {
             k.addEventListener('removed', function () { return _this_1.updateOfferingProximity(null); });
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", function (k) {
-            var altar = new SpaceEastAltar0(k, _this_1.resources);
+            var altar = new SpaceEastAltar0(k, _this_1.resources, function () { return world.time.requestRealtimeForDuration(3); });
             _this_1.eastAltar = altar;
             k.addEventListener('removed', function () {
                 if (_this_1.eastAltar === altar)

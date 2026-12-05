@@ -68,7 +68,7 @@ class TempleSpace {
             k.addEventListener('removed', () => this.updateOfferingProximity(null));
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", k => {
-            const altar = new SpaceEastAltar0(k, this.resources);
+            const altar = new SpaceEastAltar0(k, this.resources, () => world.time.requestRealtimeForDuration(3));
             this.eastAltar = altar;
             k.addEventListener('removed', () => {
                 if (this.eastAltar === altar) this.eastAltar = null;

@@ -28,6 +28,10 @@ class TempleSpaceMapBuilder {
     private floorRotationAngle = 0;
     private floorRotationTime: number | null = null;
     private floorWasSolved = false;
+    floorRotationReturnDuration = 1.5;
+    private floorRotationReturnStart = 0;
+    private floorRotationReturnFrom = 0;
+    private floorRotationReturning = false;
     hologramDistance = 4;
     hologramScale = 0.006;
     hologramZoom = 4;
@@ -211,6 +215,20 @@ class TempleSpaceMapBuilder {
                 // virtual game time; this does not request extra animation frames.
                 this.floorRotationAngle = (this.floorRotationAngle - Math.max(0, now - this.floorRotationTime)
                     * THREE.MathUtils.degToRad(this.floorRotationDegreesPerSecond)) % (2 * Math.PI);
+            }
+            if (!solved && this.floorWasSolved) {
+                this.floorRotationReturnFrom = Math.atan2(Math.sin(this.floorRotationAngle), Math.cos(this.floorRotationAngle));
+                this.floorRotationReturnStart = now;
+                this.floorRotationReturning = true;
+            }
+            if (solved) this.floorRotationReturning = false;
+            if (this.floorRotationReturning) {
+                const t = THREE.MathUtils.clamp((now - this.floorRotationReturnStart) / this.floorRotationReturnDuration, 0, 1);
+                this.floorRotationAngle = this.floorRotationReturnFrom * (1 - t * t * (3 - 2 * t));
+                if (t >= 1) {
+                    this.floorRotationAngle = 0;
+                    this.floorRotationReturning = false;
+                }
             }
             this.floorRotationTime = now;
             this.floorWasSolved = solved;

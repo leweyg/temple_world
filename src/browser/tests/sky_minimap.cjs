@@ -217,7 +217,15 @@ assert(map.floorTemple.localToWorld(floorLayout.center.clone())
     .distanceTo(templeParent.localToWorld(floorLayout.position.clone())) < 1e-8, 'rotating pyramid stays centered');
 gameTime.timeVirtualCurrent = 120;
 map.updateFloorHologram(templeParent, templeLines, floorLayout, 0.25, false, gameTime);
-assert.equal(map.floorHologram.rotation.y, rotatedAngle, 'unsolved map stops rotating');
+assert(Math.abs(map.floorHologram.rotation.y - rotatedAngle) < 1e-9, 'return starts without jumping');
+gameTime.timeVirtualCurrent = 120.75;
+map.updateFloorHologram(templeParent, templeLines, floorLayout, 0.25, false, gameTime);
+assert(Math.abs(map.floorHologram.rotation.y - rotatedAngle / 2) < 1e-9, 'return eases halfway after 0.75 seconds');
+map.updateFloorHologram(templeParent, templeLines, floorLayout, 0.25, false, gameTime);
+assert(Math.abs(map.floorHologram.rotation.y - rotatedAngle / 2) < 1e-9, 'return advances only with game time');
+gameTime.timeVirtualCurrent = 121.5;
+map.updateFloorHologram(templeParent, templeLines, floorLayout, 0.25, false, gameTime);
+assert.equal(map.floorHologram.rotation.y, 0, 'return reaches original orientation exactly');
 parent.dispatchEvent({type: 'removed'});
 assert.equal(camera.children.length, 0, 'unloading terrain removes minimap');
 assert.equal(map.floorHologram, null, 'unloading terrain removes floor hologram');

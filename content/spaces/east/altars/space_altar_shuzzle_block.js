@@ -44,6 +44,8 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         var _this = _super.call(this, "shuzzleblock_" + blockName, resourceParent, shuzzleBlockType) || this;
         _this.voxelCenters = [];
         _this.isHeld = false;
+        _this.puzzleSolved = false;
+        _this.solveHighlight = false;
         // sceneRoot follows the user's hand; these are the accepted logical grid pose.
         _this.snapPosition = new THREE.Vector3();
         _this.snapQuaternion = new THREE.Quaternion();
@@ -77,7 +79,7 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         _this.visualSnapZeroPos = new THREE.Vector3();
         _this.is_focusable = true;
         _this.resourceParent.resourceAddChild(_this);
-        // Share both texture maps across white, hover-green and held-blue states.
+        // Share both texture maps across orange, hover-green and held-blue states.
         SpaceAltarShuzzleBlock.loadTileTextures();
         var surface = {
             map: SpaceAltarShuzzleBlock.tileMap,
@@ -86,7 +88,7 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
             roughness: 0.75,
             metalness: 0,
         };
-        _this.matDefault = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0xffffff }));
+        _this.matDefault = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0xc47d24 }));
         _this.matCentered = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0xb8efad }));
         _this.matHeld = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0xadccff }));
         _this.sceneRoot = new THREE.Group();
@@ -195,6 +197,29 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         // The pulse samples existing virtual time only. Ordinary snap/easing may
         // request more frames, but the sine animation itself must never do so.
         return this.isVisualSnapAnimating || settling;
+    };
+    SpaceAltarShuzzleBlock.prototype.setPuzzleSolved = function (solved) {
+        this.puzzleSolved = solved;
+        this.updateStateColors();
+    };
+    SpaceAltarShuzzleBlock.prototype.setSolveHighlight = function (active) {
+        this.solveHighlight = active;
+        this.updateStateColors();
+    };
+    SpaceAltarShuzzleBlock.prototype.updateStateColors = function () {
+        var _this = this;
+        var materials = [this.matDefault, this.matCentered, this.matHeld];
+        var colors = [this.puzzleSolved ? 0xe2942c : 0xc47d24, 0xb8efad, 0xadccff];
+        materials.forEach(function (material, index) {
+            material.color.setHex(_this.solveHighlight ? 0xe2942c : colors[index]);
+            material.emissive.setHex(_this.solveHighlight ? 0xe2942c : 0x000000);
+            material.emissiveIntensity = _this.solveHighlight ? 0.225 : 0;
+            if (_this.solveHighlight && index > 0) {
+                var brightness = index === 2 ? 0.85 : 0.93;
+                material.color.multiplyScalar(brightness);
+                material.emissiveIntensity *= brightness;
+            }
+        });
     };
     SpaceAltarShuzzleBlock.prototype.getLogicalVoxelPose = function () {
         return {
