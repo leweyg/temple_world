@@ -403,3 +403,15 @@ assert.equal(pickContacts.updateNearestContactSync().object, pickMesh);
 assert(pickContacts.intersects.length > 0);
 assert(pickContacts.intersects.every(hit => hit.object === pickMesh), 'debug collision list contains only the solid mesh');
 console.log('PASS: reticle and direction lines do not intercept focus or appear in collision hits');
+
+// Solved means exact goal coverage, with no missing, extra or overlapping voxels.
+const solvedCheck = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
+assert.equal(solvedCheck.isSolved, false);
+assert.equal(solvedCheck.scene.getObjectByName('ShuzzleGoal').material.color.getHex(), 0xffaa33);
+solvedCheck.occupiedCells = new Map([...solvedCheck.goalCells].map(key => [key, new THREE.Vector3()]));
+assert.equal(solvedCheck.isSolved, true);
+const firstGoal = [...solvedCheck.goalCells][0];
+solvedCheck.occupiedCells.delete(firstGoal);
+solvedCheck.occupiedCells.set('999,0,0', new THREE.Vector3());
+assert.equal(solvedCheck.isSolved, false, 'equal cell count outside goal is not solved');
+console.log('PASS: exact goal coverage and orange goal outline');

@@ -164,6 +164,19 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
         }
         // If the rotated shape cannot fit anywhere, retain its last valid pose.
     };
+    Object.defineProperty(SpaceAltarShuzzleInstance.prototype, "isSolved", {
+        get: function () {
+            var _this = this;
+            if (!this.goalCells.size || this.occupiedCells.size !== this.goalCells.size)
+                return false;
+            var voxelCount = this.blocks.reduce(function (count, block) { return count + block.voxelCenters.length; }, 0);
+            if (voxelCount !== this.occupiedCells.size)
+                return false;
+            return Array.from(this.goalCells).every(function (key) { return _this.occupiedCells.has(key); });
+        },
+        enumerable: false,
+        configurable: true
+    });
     SpaceAltarShuzzleInstance.prototype.updateOccupancy = function () {
         var _this = this;
         this.occupiedCells.clear();
@@ -209,7 +222,7 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
                 points.push(new THREE.Vector3(v.pos.x, v.pos.y, v.pos.z));
             }
             var material = new THREE.LineBasicMaterial({
-                color: 0xccFFcc, transparent: true,
+                color: this.occupiedOutlineColor, transparent: true,
                 opacity: 0.5
             });
             var geometry = new THREE.BufferGeometry().setFromPoints(points);

@@ -17,11 +17,12 @@ var TempleAvatarView = /** @class */ (function () {
         return this.centerField;
     };
     TempleAvatarView.prototype.postCameraMoved = function () {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o;
         var world = this.avatar.world;
         (_b = (_a = world.space) === null || _a === void 0 ? void 0 : _a.terrainMap) === null || _b === void 0 ? void 0 : _b.updateHologram(this.cameraThree, this.avatar.scene.getWorldPosition(new THREE.Vector3()), (_d = (_c = world.space.temple) === null || _c === void 0 ? void 0 : _c.lines) !== null && _d !== void 0 ? _d : null, world.time);
         var temple = (_e = world.space) === null || _e === void 0 ? void 0 : _e.temple;
-        (_g = (_f = world.space) === null || _f === void 0 ? void 0 : _f.terrainMap) === null || _g === void 0 ? void 0 : _g.updateFloorHologram((_h = temple === null || temple === void 0 ? void 0 : temple.scene) !== null && _h !== void 0 ? _h : null, (_j = temple === null || temple === void 0 ? void 0 : temple.lines) !== null && _j !== void 0 ? _j : null, temple === null || temple === void 0 ? void 0 : temple.firstFloorMapLayout());
+        var shuzzleSolved = (_j = (_h = (_g = (_f = world.space) === null || _f === void 0 ? void 0 : _f.eastAltar) === null || _g === void 0 ? void 0 : _g.shuzzle) === null || _h === void 0 ? void 0 : _h.isSolved) !== null && _j !== void 0 ? _j : false;
+        (_l = (_k = world.space) === null || _k === void 0 ? void 0 : _k.terrainMap) === null || _l === void 0 ? void 0 : _l.updateFloorHologram((_m = temple === null || temple === void 0 ? void 0 : temple.scene) !== null && _m !== void 0 ? _m : null, (_o = temple === null || temple === void 0 ? void 0 : temple.lines) !== null && _o !== void 0 ? _o : null, temple === null || temple === void 0 ? void 0 : temple.firstFloorMapLayout(), shuzzleSolved ? 0.8 : 0.25, shuzzleSolved, world.time);
         var origin = this.cameraThree.position;
         this.forwardWorld.copy(this.forwardLocal);
         this.cameraThree.localToWorld(this.forwardWorld);

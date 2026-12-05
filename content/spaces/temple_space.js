@@ -12,6 +12,7 @@ var TempleSpace = /** @class */ (function () {
         var _this_1 = this;
         this.terrainMap = null;
         this.temple = null;
+        this.eastAltar = null;
         this.trainingBoxes = null;
         this.pyramidCandle = null;
         this.offeringCompleted = false;
@@ -58,7 +59,12 @@ var TempleSpace = /** @class */ (function () {
             k.addEventListener('removed', function () { return _this_1.updateOfferingProximity(null); });
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", function (k) {
-            new SpaceEastAltar0(k, _this_1.resources);
+            var altar = new SpaceEastAltar0(k, _this_1.resources);
+            _this_1.eastAltar = altar;
+            k.addEventListener('removed', function () {
+                if (_this_1.eastAltar === altar)
+                    _this_1.eastAltar = null;
+            });
         }, true);
         this.ensureLevel("Floor");
         this.ensureLevel("TrainingBoxes");

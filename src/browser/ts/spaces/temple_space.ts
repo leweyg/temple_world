@@ -19,6 +19,7 @@ class TempleSpace {
     lights : TempleLights;
     terrainMap: TempleSpaceMapBuilder | null = null;
     temple: TempleSpaceKalaChakra | null = null;
+    eastAltar: SpaceEastAltar0 | null = null;
     trainingBoxes: SpaceTrainingBoxes | null = null;
     pyramidCandle: SpaceTrainingCandle | null = null;
     offeringCompleted = false;
@@ -67,7 +68,11 @@ class TempleSpace {
             k.addEventListener('removed', () => this.updateOfferingProximity(null));
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", k => {
-            new SpaceEastAltar0(k, this.resources);
+            const altar = new SpaceEastAltar0(k, this.resources);
+            this.eastAltar = altar;
+            k.addEventListener('removed', () => {
+                if (this.eastAltar === altar) this.eastAltar = null;
+            });
         }, true);
         this.ensureLevel("Floor");
         this.ensureLevel("TrainingBoxes");

@@ -165,6 +165,13 @@ class SpaceAltarShuzzleInstance {
         // If the rotated shape cannot fit anywhere, retain its last valid pose.
     }
 
+    get isSolved(): boolean {
+        if (!this.goalCells.size || this.occupiedCells.size !== this.goalCells.size) return false;
+        const voxelCount = this.blocks.reduce((count, block) => count + block.voxelCenters.length, 0);
+        if (voxelCount !== this.occupiedCells.size) return false;
+        return Array.from(this.goalCells).every(key => this.occupiedCells.has(key));
+    }
+
     updateOccupancy() {
         this.occupiedCells.clear();
         const outlinedCells = new Map<string, THREE.Vector3>();
@@ -208,7 +215,7 @@ class SpaceAltarShuzzleInstance {
                 points.push(new THREE.Vector3(v.pos.x, v.pos.y, v.pos.z));
             }
             const material = new THREE.LineBasicMaterial( { 
-                color: 0xccFFcc, transparent:true,
+                color: this.occupiedOutlineColor, transparent:true,
                 opacity:0.5 } );
             const geometry = new THREE.BufferGeometry().setFromPoints( points );
             this.lines = new THREE.Line( geometry, material );

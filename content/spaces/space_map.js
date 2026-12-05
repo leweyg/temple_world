@@ -15,6 +15,10 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.floorTemple = null;
         this.floorMaterial = null;
         this.floorLineMaterial = null;
+        this.floorRotationDegreesPerSecond = 12;
+        this.floorRotationAngle = 0;
+        this.floorRotationTime = null;
+        this.floorWasSolved = false;
         this.hologramDistance = 4;
         this.hologramScale = 0.006;
         this.hologramZoom = 4;
@@ -176,8 +180,21 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.hologramHeading.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading).multiply(terrainRotation);
         this.updateTempleHologram(templeLines);
     };
-    TempleSpaceMapBuilder.prototype.updateFloorHologram = function (temple, source, layout) {
+    TempleSpaceMapBuilder.prototype.updateFloorHologram = function (temple, source, layout, opacity, solved, time) {
         var _this = this;
+        if (opacity === void 0) { opacity = 0.25; }
+        if (solved === void 0) { solved = false; }
+        if (time) {
+            var now = time.timeVirtualCurrent;
+            if (solved && this.floorWasSolved && this.floorRotationTime !== null) {
+                // Negative Y is clockwise when viewed from above. Use only
+                // virtual game time; this does not request extra animation frames.
+                this.floorRotationAngle = (this.floorRotationAngle - Math.max(0, now - this.floorRotationTime)
+                    * THREE.MathUtils.degToRad(this.floorRotationDegreesPerSecond)) % (2 * Math.PI);
+            }
+            this.floorRotationTime = now;
+            this.floorWasSolved = solved;
+        }
         if (!temple || !source || !layout) {
             if (this.floorHologram)
                 this.floorHologram.visible = false;
@@ -190,7 +207,7 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
             this.floorMaterial = this.mainMaterial.clone();
             this.floorMaterial.uniforms.displacementTexture.value = this.texture;
             this.floorMaterial.uniforms.uHologram.value = 1;
-            this.floorMaterial.uniforms.uHologramOpacity.value = 0.65;
+            this.floorMaterial.uniforms.uHologramOpacity.value = opacity;
             this.floorMaterial.uniforms.uHologramColor.value.setHex(0xffaa33);
             this.floorMaterial.uniforms.uHologramCropRadius.value = 0; // Uncropped display.
             this.floorMaterial.transparent = true;
@@ -204,7 +221,7 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
             this.floorTerrain.frustumCulled = false;
             this.floorHologram.add(this.floorTerrain);
             this.floorLineMaterial = new THREE.LineBasicMaterial({ color: 0xffaa33,
-                transparent: true, opacity: 0.8, depthWrite: false, depthTest: true,
+                transparent: true, opacity: opacity, depthWrite: false, depthTest: true,
                 blending: THREE.AdditiveBlending });
             this.floorTemple = new THREE.LineSegments(source.geometry, this.floorLineMaterial);
             this.floorTemple.name = 'First floor temple wireframe';
@@ -223,6 +240,8 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         if (this.floorHologram.parent !== temple)
             temple.add(this.floorHologram);
         this.floorHologram.visible = true;
+        this.floorMaterial.uniforms.uHologramOpacity.value = opacity;
+        this.floorLineMaterial.opacity = opacity;
         temple.updateWorldMatrix(true, false);
         this.mesh.updateWorldMatrix(true, false);
         source.updateWorldMatrix(true, false);
@@ -242,6 +261,7 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         }
         var scale = layout.radius / Math.max(extent, 1e-6);
         this.floorHologram.position.copy(layout.position);
+        this.floorHologram.rotation.y = this.floorRotationAngle;
         this.floorHologram.scale.setScalar(scale);
         var centerOffset = new THREE.Matrix4().makeTranslation(-layout.center.x, -layout.center.y, -layout.center.z);
         this.floorTerrain.matrix.copy(centerOffset).multiply(terrainMatrix);

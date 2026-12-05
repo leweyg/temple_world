@@ -137,6 +137,11 @@ const floorLayout = {center: new THREE.Vector3(0, 0.2, 0),
 map.updateFloorHologram(templeParent, templeLines, floorLayout);
 templeParent.updateMatrixWorld(true);
 assert.equal(map.floorHologram.parent, templeParent);
+assert.equal(map.floorMaterial.uniforms.uHologramOpacity.value, 0.25);
+assert.equal(map.floorLineMaterial.opacity, 0.25);
+map.updateFloorHologram(templeParent, templeLines, floorLayout, 0.8);
+assert.equal(map.floorMaterial.uniforms.uHologramOpacity.value, 0.8);
+assert.equal(map.floorLineMaterial.opacity, 0.8);
 assert(map.floorHologram.position.equals(floorLayout.position));
 assert.equal(map.floorMaterial.uniforms.uHologramCropRadius.value, 0, 'floor map is uncropped');
 assert.equal(map.floorMaterial.depthTest, true, 'world geometry can occlude floor hologram');
@@ -165,6 +170,22 @@ assert.equal(floorHits.length, 0);
 map.updateFloorHologram(null, null);
 assert.equal(map.floorHologram.visible, false);
 map.updateFloorHologram(templeParent, templeLines, floorLayout);
+// Rotation is clockwise, game-time-driven, and around the pyramid center.
+const gameTime = {timeVirtualCurrent: 100};
+map.updateFloorHologram(templeParent, templeLines, floorLayout, 0.8, true, gameTime);
+assert.equal(map.floorHologram.rotation.y, 0);
+gameTime.timeVirtualCurrent = 110;
+map.updateFloorHologram(templeParent, templeLines, floorLayout, 0.8, true, gameTime);
+assert(Math.abs(map.floorHologram.rotation.y + 2 * Math.PI / 3) < 1e-9);
+const rotatedAngle = map.floorHologram.rotation.y;
+map.updateFloorHologram(templeParent, templeLines, floorLayout, 0.8, true, gameTime);
+assert.equal(map.floorHologram.rotation.y, rotatedAngle, 'same game time does not rotate');
+templeParent.updateMatrixWorld(true);
+assert(map.floorTemple.localToWorld(floorLayout.center.clone())
+    .distanceTo(templeParent.localToWorld(floorLayout.position.clone())) < 1e-8, 'rotating pyramid stays centered');
+gameTime.timeVirtualCurrent = 120;
+map.updateFloorHologram(templeParent, templeLines, floorLayout, 0.25, false, gameTime);
+assert.equal(map.floorHologram.rotation.y, rotatedAngle, 'unsolved map stops rotating');
 parent.dispatchEvent({type: 'removed'});
 assert.equal(camera.children.length, 0, 'unloading terrain removes minimap');
 assert.equal(map.floorHologram, null, 'unloading terrain removes floor hologram');
