@@ -129,6 +129,29 @@ camera.updateMatrixWorld(true);
 const referenceScreenX = pose.bodyPos.clone().add(new THREE.Vector3(0, pose.viewUpHeadHeight, 0)).project(camera).x;
 avatar.world = {worldScene: new THREE.Group()};
 avatar.focus = {heldScene: () => null};
+// Outer-only hits ease, inner hits cap immediately, clear paths use one sweep.
+let innerFraction = 1;
+let outerFraction = 0.5;
+let sweepRadii = [];
+pose.cameraCollision.sweep = (start, end, scene, ignored, radius) => {
+    sweepRadii.push(radius);
+    return start.clone().lerp(end, radius === undefined ? outerFraction : innerFraction);
+};
+pose.applyToCamera({...time, realDt: 0});
+assert.equal(sweepRadii.length, 2);
+assert.equal(sweepRadii[1], 0.36 * 0.3);
+assert.equal(pose.collisionDistance.value, 1, 'outer-only contact starts without a hard cut');
+pose.applyToCamera(time);
+assert(pose.collisionDistance.value < 1 && pose.collisionDistance.value > 0.5,
+    'outer contact eases toward its normalized hit distance');
+innerFraction = 0.7;
+pose.applyToCamera({...time, realDt: 0});
+assert.equal(pose.collisionDistance.value, 0.7, 'inner hit immediately caps spring depth');
+outerFraction = 1;
+sweepRadii = [];
+pose.applyToCamera(time);
+assert.equal(sweepRadii.length, 1, 'clear outer test skips inner test');
+pose.applySpawn(spawn);
 let clearance = 1;
 pose.cameraCollision.sweep = (start, end) => start.clone().lerp(end, clearance);
 for (let frame = 0; frame < 240; frame++) {

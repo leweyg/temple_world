@@ -5,10 +5,11 @@ var TempleCameraCollision = /** @class */ (function () {
     function TempleCameraCollision() {
         this.radius = 0.36;
     }
-    TempleCameraCollision.prototype.sweep = function (start, end, scene, ignored) {
+    TempleCameraCollision.prototype.sweep = function (start, end, scene, ignored, radius) {
         if (ignored === void 0) { ignored = []; }
+        if (radius === void 0) { radius = this.radius; }
         scene.updateWorldMatrix(true, true);
-        var region = new THREE.Box3().setFromPoints([start, end]).expandByScalar(this.radius);
+        var region = new THREE.Box3().setFromPoints([start, end]).expandByScalar(radius);
         var triangles = [];
         var triangleBounds = new THREE.Box3();
         var visit = function (object) {
@@ -64,7 +65,7 @@ var TempleCameraCollision = /** @class */ (function () {
             for (var _i = 0, triangles_1 = triangles; _i < triangles_1.length; _i++) {
                 var triangle = triangles_1[_i];
                 triangle.closestPointToPoint(center, closest);
-                clearance = Math.min(clearance, center.distanceTo(closest) - this.radius);
+                clearance = Math.min(clearance, center.distanceTo(closest) - radius);
             }
             if (clearance <= 0.0001)
                 return center;

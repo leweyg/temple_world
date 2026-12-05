@@ -6,9 +6,9 @@ class TempleCameraCollision {
     radius = 0.36;
 
     sweep(start: THREE.Vector3, end: THREE.Vector3, scene: THREE.Object3D,
-        ignored: THREE.Object3D[] = []): THREE.Vector3 {
+        ignored: THREE.Object3D[] = [], radius = this.radius): THREE.Vector3 {
         scene.updateWorldMatrix(true, true);
-        const region = new THREE.Box3().setFromPoints([start, end]).expandByScalar(this.radius);
+        const region = new THREE.Box3().setFromPoints([start, end]).expandByScalar(radius);
         const triangles: THREE.Triangle[] = [];
         const triangleBounds = new THREE.Box3();
         const visit = (object: THREE.Object3D) => {
@@ -51,7 +51,7 @@ class TempleCameraCollision {
             let clearance = Infinity;
             for (const triangle of triangles) {
                 triangle.closestPointToPoint(center, closest);
-                clearance = Math.min(clearance, center.distanceTo(closest) - this.radius);
+                clearance = Math.min(clearance, center.distanceTo(closest) - radius);
             }
             if (clearance <= 0.0001) return center;
             // Distance to geometry is 1-Lipschitz, so this step is guaranteed safe.

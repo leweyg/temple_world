@@ -31,6 +31,7 @@ var TempleAvatarPose = /** @class */ (function () {
         this.cameraClampOffset = new THREE.Vector3();
         this.previousCameraOffset = null;
         this.cameraCollision = new TempleCameraCollision();
+        this.cameraCollisionInnerRadiusScale = 0.3;
         this.cameraCollisionDuration = 0.3;
         this.cameraCollisionReleaseDuration = 0.3;
         this.collisionDistance = { value: 1, velocity: 0 };
@@ -160,15 +161,25 @@ var TempleAvatarPose = /** @class */ (function () {
             if (held)
                 ignored.push(held);
             var safe = this.cameraCollision.sweep(origin_1, desired, world.worldScene, ignored);
-            collisionLimit = { origin: origin_1.clone(), target: safe.clone(), direction: desired.clone().sub(origin_1).normalize() };
             var distance = origin_1.distanceTo(desired);
             var fraction = distance > 1e-6 ? Math.min(1, origin_1.distanceTo(safe) / distance) : 1;
+            var hardFraction = 1;
+            // Outer contact gives a proportional, eased push-in. Only the
+            // smaller sphere establishes an immediate collision boundary.
+            if (fraction < 1) {
+                var innerSafe = this.cameraCollision.sweep(origin_1, desired, world.worldScene, ignored, this.cameraCollision.radius * this.cameraCollisionInnerRadiusScale);
+                hardFraction = distance > 1e-6 ? Math.min(1, origin_1.distanceTo(innerSafe) / distance) : 1;
+                if (hardFraction < 1) {
+                    collisionLimit = { origin: origin_1.clone(), target: innerSafe,
+                        direction: desired.clone().sub(origin_1).normalize() };
+                }
+            }
             var localOrigin = camScene.parent ? camScene.parent.worldToLocal(origin_1.clone()) : origin_1;
             this.easeCameraCollision(camRaw, localOrigin, fraction, ceilingHeight, time);
             // Keep the spring at the hard limit too, so clearing an obstacle
             // starts the outward animation from the displayed depth.
-            if (this.collisionDistance.value > fraction) {
-                this.collisionDistance.value = fraction;
+            if (this.collisionDistance.value > hardFraction) {
+                this.collisionDistance.value = hardFraction;
                 this.collisionDistance.velocity = Math.min(0, this.collisionDistance.velocity);
             }
         }

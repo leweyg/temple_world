@@ -130,3 +130,12 @@ eye.position.copy(parent.worldToLocal(head.clone().addScaledVector(direction, 5)
 pose.limitCameraCollisionDepth(eye, head, target, direction);
 assert(Math.abs(parent.localToWorld(eye.position.clone()).sub(head).dot(direction) - 2) < 1e-10);
 console.log('PASS: final hard collision depth cap, preserved head framing and transformed camera parent');
+
+wall.position.x = 2.2; // Outer radius reaches this edge; 30% inner radius misses.
+const innerRadius = collision.radius * 0.3;
+assert(collision.sweep(start, end, scene).z < end.z);
+assert(collision.sweep(start, end, scene, [], innerRadius).equals(end));
+wall.position.x = 0;
+assert(Math.abs(collision.sweep(start, end, scene, [], innerRadius).z - (3 - innerRadius)) < 0.001);
+assert.equal(collision.radius, 0.36, 'inner sweep does not mutate outer radius');
+console.log('PASS: outer-only edge contact and 30%-radius inner wall clearance');
