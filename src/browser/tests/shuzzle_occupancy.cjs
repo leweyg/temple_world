@@ -325,8 +325,8 @@ for (const block of game.blocks) {
             - (uv.getY(i + 1) - uv.getY(i)) * (uv.getX(i + 2) - uv.getX(i));
         assert(Math.abs(area) > 0, 'normal mapping has nondegenerate UVs on every triangle');
     }
-    assert.equal(block.matDefault.color.getHex(), 0x8fdb80);
-    assert.equal(block.matCentered.color.getHex(), 0xffffff);
-    assert.equal(block.matHeld.color.getHex(), 0x809fff);
+    assert.equal(block.matDefault.color.getHex(), 0xffffff);
+    assert.equal(block.matCentered.color.getHex(), 0xb8efad);
+    assert.equal(block.matHeld.color.getHex(), 0xadccff);
 }
 console.log('PASS: tiled UVs, shared color/normal textures, smooth material and focus tints');

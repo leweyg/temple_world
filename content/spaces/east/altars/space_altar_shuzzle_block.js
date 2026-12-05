@@ -77,7 +77,7 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         _this.visualSnapZeroPos = new THREE.Vector3();
         _this.is_focusable = true;
         _this.resourceParent.resourceAddChild(_this);
-        // Share both texture maps across stronger green/blue focus-state tints.
+        // Share both texture maps across white, hover-green and held-blue states.
         SpaceAltarShuzzleBlock.loadTileTextures();
         var surface = {
             map: SpaceAltarShuzzleBlock.tileMap,
@@ -86,9 +86,9 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
             roughness: 0.75,
             metalness: 0,
         };
-        _this.matDefault = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0x8fdb80 }));
-        _this.matCentered = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0xffffff }));
-        _this.matHeld = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0x809fff }));
+        _this.matDefault = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0xffffff }));
+        _this.matCentered = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0xb8efad }));
+        _this.matHeld = new THREE.MeshStandardMaterial(__assign(__assign({}, surface), { color: 0xadccff }));
         _this.sceneRoot = new THREE.Group();
         _this.sceneRoot.name = blockName;
         sceneParent.add(_this.sceneRoot);

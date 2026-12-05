@@ -77,7 +77,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         this.is_focusable = true;
         this.resourceParent.resourceAddChild(this);
 
-        // Share both texture maps across stronger green/blue focus-state tints.
+        // Share both texture maps across white, hover-green and held-blue states.
         SpaceAltarShuzzleBlock.loadTileTextures();
         const surface = {
             map: SpaceAltarShuzzleBlock.tileMap,
@@ -86,9 +86,9 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
             roughness: 0.75,
             metalness: 0,
         };
-        this.matDefault = new THREE.MeshStandardMaterial({ ...surface, color: 0x8fdb80 });
-        this.matCentered = new THREE.MeshStandardMaterial({ ...surface, color: 0xffffff });
-        this.matHeld = new THREE.MeshStandardMaterial({ ...surface, color: 0x809fff });
+        this.matDefault = new THREE.MeshStandardMaterial({ ...surface, color: 0xffffff });
+        this.matCentered = new THREE.MeshStandardMaterial({ ...surface, color: 0xb8efad });
+        this.matHeld = new THREE.MeshStandardMaterial({ ...surface, color: 0xadccff });
 
         this.sceneRoot = new THREE.Group();
         this.sceneRoot.name = blockName;
