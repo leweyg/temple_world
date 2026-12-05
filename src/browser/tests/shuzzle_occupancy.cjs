@@ -313,8 +313,8 @@ assert.equal(loadedTextures.length, 2, 'texture assets are shared across all blo
 for (const block of game.blocks) {
     for (const material of [block.matDefault, block.matCentered, block.matHeld]) {
         assert(material.isMeshStandardMaterial);
-        assert(material.map.name.endsWith('/ground_02.jpg'));
-        assert(material.normalMap.name.endsWith('/ground_02_normal.jpg'));
+        assert(material.map.name.endsWith('/floor_diffuse.png'));
+        assert(material.normalMap.name.endsWith('/floor_normal.png'));
         assert.equal(material.map.colorSpace, THREE.SRGBColorSpace);
         assert.equal(material.normalMap.colorSpace, THREE.NoColorSpace);
     }

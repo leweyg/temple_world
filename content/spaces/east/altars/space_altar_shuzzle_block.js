@@ -112,9 +112,9 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         if (this.tileMap)
             return;
         var loader = new THREE.TextureLoader();
-        this.tileMap = loader.load('content/images/textures/tiles/ground_02.jpg');
+        this.tileMap = loader.load('content/images/textures/tiles/floor_diffuse.png');
         this.tileMap.colorSpace = THREE.SRGBColorSpace;
-        this.tileNormalMap = loader.load('content/images/textures/tiles/ground_02_normal.jpg');
+        this.tileNormalMap = loader.load('content/images/textures/tiles/floor_normal.png');
         this.tileNormalMap.colorSpace = THREE.NoColorSpace;
         for (var _i = 0, _a = [this.tileMap, this.tileNormalMap]; _i < _a.length; _i++) {
             var texture = _a[_i];

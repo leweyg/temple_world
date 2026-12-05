@@ -18,9 +18,9 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
     private static loadTileTextures() {
         if (this.tileMap) return;
         const loader = new THREE.TextureLoader();
-        this.tileMap = loader.load('content/images/textures/tiles/ground_02.jpg');
+        this.tileMap = loader.load('content/images/textures/tiles/floor_diffuse.png');
         this.tileMap.colorSpace = THREE.SRGBColorSpace;
-        this.tileNormalMap = loader.load('content/images/textures/tiles/ground_02_normal.jpg');
+        this.tileNormalMap = loader.load('content/images/textures/tiles/floor_normal.png');
         this.tileNormalMap.colorSpace = THREE.NoColorSpace;
         for (const texture of [this.tileMap, this.tileNormalMap]) {
             texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
