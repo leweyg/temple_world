@@ -20,3 +20,4 @@ Code: https://github.com/leweyg/temple_world/
 ## CC0 Assets From:
 
 https://opengameart.org/content/animated-fire
+https://opengameart.org/content/assets-ui-minimalism-scifi

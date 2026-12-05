@@ -132,6 +132,49 @@ class TempleSpaceKalaChakra {
         // Lines use their usual depth test after opaque surfaces have rendered.
         this.lines.renderOrder = 1;
         this.scene.add(this.lines);
+
+        this.addThirdFloorScreens(floors[2]);
+    }
+
+    private addThirdFloorScreens(floor: {height: number; radius: number}) {
+        const texture = new THREE.TextureLoader().load(
+            'content/images/textures/effects/Switch03.png',
+            () => ResourceTree.RequestUpdate(),
+        );
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const material = new THREE.MeshBasicMaterial({
+            map: texture,
+            transparent: true,
+            opacity: 0.35,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthTest: true,
+            depthWrite: false,
+            toneMapped: false,
+        });
+        // Preserve the texture's 66:24 proportions, leaving the corners and
+        // center of every edge open. Float just above the third-floor slab.
+        const width = floor.radius * 0.31;
+        const height = width * 24 / 66;
+        const geometry = new THREE.PlaneGeometry(width, height);
+        const screens = new THREE.Group();
+        screens.name = 'Third floor holographic screens';
+        screens.userData.cameraCollision = false;
+        for (let edge = 0; edge < 4; edge++) {
+            const angle = edge * Math.PI / 2;
+            for (const offset of [-1, 1]) {
+                const screen = new THREE.Mesh(geometry, material);
+                screen.name = `Floor 3 holographic screen ${edge + 1}, ${offset < 0 ? 1 : 2}`;
+                screen.position.set(offset * floor.radius * 0.43, 0, floor.radius - 0.35)
+                    .applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+                screen.position.y = floor.height + 0.15 + height / 2;
+                screen.rotation.y = angle;
+                screen.userData.cameraCollision = false;
+                screen.raycast = () => {};
+                screens.add(screen);
+            }
+        }
+        this.scene.add(screens);
     }
 
     firstFloorMapLayout() {

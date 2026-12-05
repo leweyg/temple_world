@@ -132,7 +132,46 @@ var TempleSpaceKalaChakra = /** @class */ (function () {
         // Lines use their usual depth test after opaque surfaces have rendered.
         this.lines.renderOrder = 1;
         this.scene.add(this.lines);
+        this.addThirdFloorScreens(floors[2]);
     }
+    TempleSpaceKalaChakra.prototype.addThirdFloorScreens = function (floor) {
+        var texture = new THREE.TextureLoader().load('content/images/textures/effects/Switch03.png', function () { return ResourceTree.RequestUpdate(); });
+        texture.colorSpace = THREE.SRGBColorSpace;
+        var material = new THREE.MeshBasicMaterial({
+            map: texture,
+            transparent: true,
+            opacity: 0.35,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthTest: true,
+            depthWrite: false,
+            toneMapped: false,
+        });
+        // Preserve the texture's 66:24 proportions, leaving the corners and
+        // center of every edge open. Float just above the third-floor slab.
+        var width = floor.radius * 0.31;
+        var height = width * 24 / 66;
+        var geometry = new THREE.PlaneGeometry(width, height);
+        var screens = new THREE.Group();
+        screens.name = 'Third floor holographic screens';
+        screens.userData.cameraCollision = false;
+        for (var edge = 0; edge < 4; edge++) {
+            var angle = edge * Math.PI / 2;
+            for (var _i = 0, _a = [-1, 1]; _i < _a.length; _i++) {
+                var offset = _a[_i];
+                var screen_1 = new THREE.Mesh(geometry, material);
+                screen_1.name = "Floor 3 holographic screen ".concat(edge + 1, ", ").concat(offset < 0 ? 1 : 2);
+                screen_1.position.set(offset * floor.radius * 0.43, 0, floor.radius - 0.35)
+                    .applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+                screen_1.position.y = floor.height + 0.15 + height / 2;
+                screen_1.rotation.y = angle;
+                screen_1.userData.cameraCollision = false;
+                screen_1.raycast = function () { };
+                screens.add(screen_1);
+            }
+        }
+        this.scene.add(screens);
+    };
     TempleSpaceKalaChakra.prototype.firstFloorMapLayout = function () {
         return {
             center: this.firstFloorCenter(),
