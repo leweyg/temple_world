@@ -12,7 +12,14 @@ class SpaceTrainingBoxes {
         const node = this.res.ensureInstance().asObject3D();
         this.prim = new TempleFieldPrimeShape(node, this.res);
         this.prim.instanceAsync(node)
-            .then( k => k.asObject3D().position.set(4.0, 0.5, -2.0) );
+            .then(k => {
+                const shape = k.asObject3D();
+                const center = new THREE.Vector3(3.37, 0.00, 5.19);
+                shape.parent?.updateWorldMatrix(true, false);
+                shape.parent?.worldToLocal(center);
+                shape.position.copy(center);
+                ResourceTree.RequestUpdate();
+            });
     }
 
 
