@@ -127,6 +127,8 @@ var TempleSpaceKalaChakra = /** @class */ (function () {
         // Independent segments avoid spurious lines across floors and openings.
         this.lines = new THREE.LineSegments(geometry, lineMaterial);
         this.lines.name = "Temple floors, openings and pyramid edges";
+        // The solid temple meshes supply collision; outlines are decorative.
+        this.lines.raycast = function () { };
         // Lines use their usual depth test after opaque surfaces have rendered.
         this.lines.renderOrder = 1;
         this.scene.add(this.lines);

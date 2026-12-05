@@ -11,6 +11,9 @@ var TempleSpaceDirectionsBuilder = /** @class */ (function () {
         this.addDirectionLines(points, 3.0);
         var geometry = new THREE.BufferGeometry().setFromPoints(points);
         this.lines = new THREE.Line(geometry, material);
+        this.lines.name = "World direction guides";
+        // Visual guide only; never intercept focus or collision rays.
+        this.lines.raycast = function () { };
         this.scene.add(this.lines);
     }
     TempleSpaceDirectionsBuilder.prototype.addDirectionLines = function (points, radius) {

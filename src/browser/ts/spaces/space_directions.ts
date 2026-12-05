@@ -21,6 +21,9 @@ class TempleSpaceDirectionsBuilder {
         const geometry = new THREE.BufferGeometry().setFromPoints( points );
 
         this.lines = new THREE.Line( geometry, material );
+        this.lines.name = "World direction guides";
+        // Visual guide only; never intercept focus or collision rays.
+        this.lines.raycast = () => {};
         this.scene.add( this.lines );
     }
 

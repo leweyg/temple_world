@@ -19,6 +19,9 @@ var TempleAvatarReticle = /** @class */ (function () {
         this.addDirectionLines(points, this.radius);
         var geometry = new THREE.BufferGeometry().setFromPoints(points);
         this.lines = new THREE.Line(geometry, material);
+        this.lines.name = "Avatar reticle";
+        // Visual guide only; never intercept focus or collision rays.
+        this.lines.raycast = function () { };
         this.scene.add(this.lines);
         this.scene.position.set(0, 0, this.cameraZBack);
     }

@@ -363,3 +363,25 @@ hoverView.postCameraMoved();
 assert.equal(heldBlock.mesh.material, heldBlock.matHeld, 'hover clearing does not clear held blue');
 assert.equal(puzzle.blocks[0].mesh.material, puzzle.blocks[0].matDefault);
 console.log('PASS: dropped hover clears on miss/target change while held color is preserved');
+// Decorative lines cannot obscure a solid block in the real contact hit list.
+for (const file of ['avatar/temple_avatar_reticle', 'spaces/space_directions']) {
+    const code = fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
+        .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, '');
+    vm.runInContext(code, context);
+}
+context.pickScene = new THREE.Scene();
+context.pickCamera = new THREE.PerspectiveCamera();
+context.pickScene.add(context.pickCamera);
+vm.runInContext('new TempleAvatarReticle(testAvatar, pickCamera); new TempleSpaceDirectionsBuilder(pickScene);', context);
+const pickMesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+pickMesh.name = 'block_0';
+pickMesh.position.z = -9;
+context.pickScene.add(pickMesh);
+context.pickScene.updateMatrixWorld(true);
+const pickContacts = vm.runInContext('new TempleFieldContactsRay({worldScene: pickScene})', context);
+pickContacts.origin.set(0, 0, 0);
+pickContacts.direction.set(0, 0, -1);
+assert.equal(pickContacts.updateNearestContactSync().object, pickMesh);
+assert(pickContacts.intersects.length > 0);
+assert(pickContacts.intersects.every(hit => hit.object === pickMesh), 'debug collision list contains only the solid mesh');
+console.log('PASS: reticle and direction lines do not intercept focus or appear in collision hits');
