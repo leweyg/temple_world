@@ -196,6 +196,12 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         // request more frames, but the sine animation itself must never do so.
         return this.isVisualSnapAnimating || settling;
     };
+    SpaceAltarShuzzleBlock.prototype.getLogicalVoxelPose = function () {
+        return {
+            position: this.snapPosition.clone().divideScalar(this.gridSnapSize),
+            rotation: new THREE.Euler().setFromQuaternion(this.snapQuaternion, 'XYZ')
+        };
+    };
     SpaceAltarShuzzleBlock.prototype.snapToGrid = function (animate) {
         if (animate === void 0) { animate = false; }
         if (animate)

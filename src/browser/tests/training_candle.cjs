@@ -121,6 +121,16 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     assert(texter.generateFocusHTML().includes('Extinguish offering'));
     candle.setLit(false);
     assert(texter.generateFocusHTML().includes('Light offering'));
+    const centeredObject = {fullPathStr: () => 'other-centered-object'};
+    world.avatar.view.latestCenterField = () => centeredObject;
+    const separateSections = texter.generateFocusHTML();
+    assert(separateSections.indexOf('Held object') < separateSections.indexOf('Centered object'));
+    assert(separateSections.includes('other-centered-object'));
+    world.avatar.view.latestCenterField = () => candle;
+    const combinedSection = texter.generateFocusHTML();
+    assert(combinedSection.includes('Held / Centered object'));
+    assert.equal((combinedSection.match(/Light offering/g) || []).length, 1);
+    world.avatar.view.latestCenterField = () => null;
     // Use the actual altar support check and level completion handler.
     const altarMesh = new THREE.Mesh(new THREE.BoxGeometry(1.61, 0.15, 1.61), new THREE.MeshToonMaterial());
     altarMesh.position.set(3.37, 0, 5.19);

@@ -141,8 +141,10 @@ var TempleReflectionText = /** @class */ (function () {
         var heldField = world.avatar.focus.held;
         var targetContact = world.avatar.view.targetContact;
         var html = '';
-        html += '<div style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #666;">';
-        html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Avatar Focus</div>';
+        var copyButton = '<button class="focus-copy-button" type="button" title="Copy section properties" aria-label="Copy section properties" '
+            + 'onclick="window.copyFocusSection(this)" style="margin-left: 6px; padding: 0 3px; font: inherit; cursor: pointer;">[=]</button><span class="focus-copy-feedback" aria-live="polite"></span>';
+        html += '<div data-copy-section="avatar" style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #666;">';
+        html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Avatar Focus' + copyButton + '</div>';
         var avatarPosition = world.avatar.scene.getWorldPosition(new THREE.Vector3());
         var camera = world.avatar.view.cameraThree;
         var cameraPosition = camera.getWorldPosition(new THREE.Vector3());
@@ -153,14 +155,34 @@ var TempleReflectionText = /** @class */ (function () {
         html += '<div style="color: #ccc; margin-bottom: 4px;">Camera world position: ' + positionText(cameraPosition) + '</div>';
         html += '<div style="color: #ccc; margin-bottom: 8px;">Camera world orientation (YXZ): yaw ' + degrees(orientation.y)
             + ', pitch ' + degrees(orientation.x) + ', roll ' + degrees(orientation.z) + '</div>';
-        html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 4px;">Centered field: ' + this.describeFocusField(focusedField) + '</div>';
-        html += '<div style="font-size: 12px; color: #ccc;">Held field: ' + this.describeFocusField(heldField) + '</div>';
-        var offering = (heldField || focusedField);
-        if (typeof (offering === null || offering === void 0 ? void 0 : offering.setLit) === 'function') {
-            html += '<button onclick="window.toggleFocusedFlame()" style="margin-top: 8px;">'
-                + (offering.isLit ? 'Extinguish offering' : 'Light offering') + '</button>';
-        }
         html += '</div>';
+        var objects = [];
+        if (heldField)
+            objects.push({ field: heldField, role: 'held', title: heldField === focusedField ? 'Held / Centered object' : 'Held object' });
+        if (focusedField && focusedField !== heldField) {
+            objects.push({ field: focusedField, role: 'centered', title: 'Centered object' });
+        }
+        for (var _i = 0, objects_1 = objects; _i < objects_1.length; _i++) {
+            var entry = objects_1[_i];
+            var offering = entry.field;
+            var title = entry.title;
+            html += '<div data-copy-section="' + entry.role + '" style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #666;">';
+            html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">' + title + copyButton + '</div>';
+            html += '<div style="color: #ccc; overflow-wrap: anywhere;">Field: ' + this.describeFocusField(offering) + '</div>';
+            if (typeof (offering === null || offering === void 0 ? void 0 : offering.getLogicalVoxelPose) === 'function') {
+                var pose = offering.getLogicalVoxelPose();
+                html += '<div style="color: #ccc; margin-top: 8px;">Shuzzle logical voxel position (puzzle grid): '
+                    + positionText(pose.position) + '</div>';
+                html += '<div style="color: #ccc;">Shuzzle logical rotation (XYZ): x ' + degrees(pose.rotation.x)
+                    + ', y ' + degrees(pose.rotation.y) + ', z ' + degrees(pose.rotation.z) + '</div>';
+            }
+            if (typeof (offering === null || offering === void 0 ? void 0 : offering.setLit) === 'function') {
+                html += '<div style="color: #ccc;">Flame: ' + (offering.isLit ? 'on' : 'off') + '</div>';
+                html += '<button onclick="window.toggleFocusedFlame(\'' + entry.role + '\')" style="margin-top: 8px;">'
+                    + (offering.isLit ? 'Extinguish offering' : 'Light offering') + '</button>';
+            }
+            html += '</div>';
+        }
         html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Collision hits</div>';
         html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 8px;">Hit now: ' + (targetContact.hit_now ? 'yes' : 'no') + '</div>';
         if (targetContact.hit_now) {

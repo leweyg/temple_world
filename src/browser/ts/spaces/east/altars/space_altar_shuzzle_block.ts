@@ -188,6 +188,13 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         return this.isVisualSnapAnimating || settling;
     }
 
+    getLogicalVoxelPose() {
+        return {
+            position: this.snapPosition.clone().divideScalar(this.gridSnapSize),
+            rotation: new THREE.Euler().setFromQuaternion(this.snapQuaternion, 'XYZ')
+        };
+    }
+
     snapToGrid(animate: boolean = false) {
         if (animate) this.captureVisualWorldTransform();
         this.refreshGridPose();

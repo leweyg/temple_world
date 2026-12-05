@@ -106,6 +106,7 @@ var TempleWorld = /** @class */ (function () {
         this.time.requestRealtimeForDuration(2);
     };
     TempleWorld.prototype.onPreRender = function () {
+        var _a, _b;
         this.stats.count_renders++;
         this.time.stepTime();
         if (this.avatar.controls.isDevModeChanged) {
@@ -132,8 +133,10 @@ var TempleWorld = /** @class */ (function () {
         // Update focus tab content if devmenu is open and focus tab is selected
         if (this.avatar.controls.isDevMode && window.currentDevMenuTab === 'focus') {
             var focusDiv = document.getElementById('devmenu-tab-focus');
-            if (focusDiv) {
+            if (focusDiv && !focusDiv.querySelector('.focus-copy-button:hover')
+                && !window.focusCopyPressActive) {
                 focusDiv.innerHTML = this.reflector.texter.generateFocusHTML();
+                (_b = (_a = window).refreshFocusCopyFeedback) === null || _b === void 0 ? void 0 : _b.call(_a);
             }
         }
     };

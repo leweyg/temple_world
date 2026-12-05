@@ -26,6 +26,17 @@
 			z-index: 15;
 			pointer-events: auto;
 		}
+		.focus-copy-button {
+			background: #000;
+			color: #fff;
+			border: 1px solid #666;
+		}
+		.focus-copy-button:hover { background: #444; }
+		.focus-copy-feedback { margin-left: 6px; font-size: 11px; }
+		@keyframes focus-copy-fade {
+			0%, 70% { opacity: 1; }
+			100% { opacity: 0; }
+		}
 		.game_canvas {
 				display: block;
 				height:100%;
@@ -225,13 +236,82 @@
 				}
 			};
 
+            // Keep the clicked DOM node alive through pointerup/click, including touch.
+            document.addEventListener('pointerdown', event => {
+                if (event.target.closest?.('.focus-copy-button')) window.focusCopyPressActive = true;
+            }, true);
+            const endCopyPress = () => setTimeout(() => { window.focusCopyPressActive = false; }, 0);
+            document.addEventListener('pointerup', endCopyPress, true);
+            document.addEventListener('pointercancel', endCopyPress, true);
+            window.addEventListener('blur', endCopyPress);
+            const focusCopyTimes = new Map();
+            window.refreshFocusCopyFeedback = () => {
+                document.querySelectorAll('[data-copy-section]').forEach(section => {
+                    const feedback = section.querySelector('.focus-copy-feedback');
+                    if (!feedback) return;
+                    const started = focusCopyTimes.get(section.dataset.copySection);
+                    const elapsed = started === undefined ? 2000 : Date.now() - started;
+                    feedback.textContent = elapsed < 2000 ? 'Copied' : '';
+                    feedback.style.animation = elapsed < 2000
+                        ? `focus-copy-fade 2s linear -${elapsed}ms both` : 'none';
+                });
+            };
+            window.copyFocusSection = async (button) => {
+                const section = button.closest('[data-copy-section]');
+                if (!section) return;
+                const sectionKey = section.dataset.copySection;
+                // Read the visible values at click time; exclude controls and their labels.
+                const text = Array.from(section.children).map(row => {
+                    const copy = row.cloneNode(true);
+                    copy.querySelectorAll('button, .focus-copy-feedback').forEach(control => control.remove());
+                    return copy.textContent.trim();
+                }).filter(Boolean).join('\n');
+                // Invoke both supported paths inside the user gesture. Waiting
+                // for clipboard rejection first can lose permission to copy.
+                let clipboardWrite = null;
+                try {
+                    if (navigator.clipboard?.writeText) {
+                        clipboardWrite = navigator.clipboard.writeText(text).then(() => true, () => false);
+                    }
+                } catch (_) {}
+                let copied = false;
+                const input = document.createElement('textarea');
+                input.value = text;
+                input.readOnly = true;
+                input.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;';
+                document.body.appendChild(input);
+                input.focus({preventScroll: true});
+                input.select();
+                input.setSelectionRange(0, text.length);
+                try { copied = document.execCommand('copy'); } catch (_) {}
+                input.remove();
+                if (button.isConnected) button.focus({preventScroll: true});
+                if (clipboardWrite) copied = (await clipboardWrite) || copied;
+                if (copied) {
+                    const started = Date.now();
+                    focusCopyTimes.set(sectionKey, started);
+                    window.refreshFocusCopyFeedback();
+                    setTimeout(() => {
+                        if (focusCopyTimes.get(sectionKey) === started) {
+                            focusCopyTimes.delete(sectionKey);
+                            window.refreshFocusCopyFeedback();
+                        }
+                    }, 2000);
+                } else {
+                    button.title = 'Copy failed; copy the selected text manually';
+                    window.prompt('Copy section properties:', text);
+                }
+            };
+
             window.recenterPlayer = () => {
                 templeWorldInst?.recenterPlayer();
             };
 
-            window.toggleFocusedFlame = () => {
+            window.toggleFocusedFlame = (role) => {
                 const avatar = templeWorldInst?.avatar;
-                const field = avatar?.focus.held || avatar?.view.latestCenterField();
+                const field = role === 'centered' ? avatar?.view.latestCenterField()
+                    : role === 'held' ? avatar?.focus.held
+                    : avatar?.focus.held || avatar?.view.latestCenterField();
                 if (typeof field?.setLit === 'function') field.setLit(!field.isLit);
             };
 

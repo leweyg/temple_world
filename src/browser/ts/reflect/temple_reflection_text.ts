@@ -146,9 +146,11 @@ class TempleReflectionText {
         var heldField = world.avatar.focus.held;
         var targetContact = world.avatar.view.targetContact;
         var html = '';
+        const copyButton = '<button class="focus-copy-button" type="button" title="Copy section properties" aria-label="Copy section properties" '
+            + 'onclick="window.copyFocusSection(this)" style="margin-left: 6px; padding: 0 3px; font: inherit; cursor: pointer;">[=]</button><span class="focus-copy-feedback" aria-live="polite"></span>';
 
-        html += '<div style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #666;">';
-        html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Avatar Focus</div>';
+        html += '<div data-copy-section="avatar" style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #666;">';
+        html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Avatar Focus' + copyButton + '</div>';
         const avatarPosition = world.avatar.scene.getWorldPosition(new THREE.Vector3());
         const camera = world.avatar.view.cameraThree;
         const cameraPosition = camera.getWorldPosition(new THREE.Vector3());
@@ -160,14 +162,33 @@ class TempleReflectionText {
         html += '<div style="color: #ccc; margin-bottom: 4px;">Camera world position: ' + positionText(cameraPosition) + '</div>';
         html += '<div style="color: #ccc; margin-bottom: 8px;">Camera world orientation (YXZ): yaw ' + degrees(orientation.y)
             + ', pitch ' + degrees(orientation.x) + ', roll ' + degrees(orientation.z) + '</div>';
-        html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 4px;">Centered field: ' + this.describeFocusField(focusedField) + '</div>';
-        html += '<div style="font-size: 12px; color: #ccc;">Held field: ' + this.describeFocusField(heldField) + '</div>';
-        const offering = (heldField || focusedField) as any;
-        if (typeof offering?.setLit === 'function') {
-            html += '<button onclick="window.toggleFocusedFlame()" style="margin-top: 8px;">'
-                + (offering.isLit ? 'Extinguish offering' : 'Light offering') + '</button>';
-        }
         html += '</div>';
+        const objects = [];
+        if (heldField) objects.push({field: heldField, role: 'held', title:
+            heldField === focusedField ? 'Held / Centered object' : 'Held object'});
+        if (focusedField && focusedField !== heldField) {
+            objects.push({field: focusedField, role: 'centered', title: 'Centered object'});
+        }
+        for (const entry of objects) {
+            const offering = entry.field as any;
+            const title = entry.title;
+            html += '<div data-copy-section="' + entry.role + '" style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #666;">';
+            html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">' + title + copyButton + '</div>';
+            html += '<div style="color: #ccc; overflow-wrap: anywhere;">Field: ' + this.describeFocusField(offering) + '</div>';
+            if (typeof offering?.getLogicalVoxelPose === 'function') {
+                const pose = offering.getLogicalVoxelPose();
+                html += '<div style="color: #ccc; margin-top: 8px;">Shuzzle logical voxel position (puzzle grid): '
+                    + positionText(pose.position) + '</div>';
+                html += '<div style="color: #ccc;">Shuzzle logical rotation (XYZ): x ' + degrees(pose.rotation.x)
+                    + ', y ' + degrees(pose.rotation.y) + ', z ' + degrees(pose.rotation.z) + '</div>';
+            }
+            if (typeof offering?.setLit === 'function') {
+                html += '<div style="color: #ccc;">Flame: ' + (offering.isLit ? 'on' : 'off') + '</div>';
+                html += '<button onclick="window.toggleFocusedFlame(\'' + entry.role + '\')" style="margin-top: 8px;">'
+                    + (offering.isLit ? 'Extinguish offering' : 'Light offering') + '</button>';
+            }
+            html += '</div>';
+        }
 
         html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Collision hits</div>';
         html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 8px;">Hit now: ' + (targetContact.hit_now ? 'yes' : 'no') + '</div>';
