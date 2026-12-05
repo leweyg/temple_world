@@ -71,6 +71,13 @@ class SpaceAltarShuzzleInstance {
                 this.scene,
                 parentRes
             );
+            if (rb.RotationDegrees) {
+                block.sceneRoot.rotation.set(
+                    THREE.MathUtils.degToRad(rb.RotationDegrees.x),
+                    THREE.MathUtils.degToRad(rb.RotationDegrees.y),
+                    THREE.MathUtils.degToRad(rb.RotationDegrees.z), 'XYZ');
+                block.doTransformChanged();
+            }
             if (rb.Center) {
                 block.setPosition(new THREE.Vector3(rb.Center.x, rb.Center.y, rb.Center.z));
             }

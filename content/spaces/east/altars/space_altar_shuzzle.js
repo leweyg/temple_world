@@ -66,6 +66,10 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
         for (var ri in resBlocks) {
             var rb = resBlocks[ri];
             var block = new SpaceAltarShuzzleBlock(rb.Mesh, "block_" + ri, this.scene, parentRes);
+            if (rb.RotationDegrees) {
+                block.sceneRoot.rotation.set(THREE.MathUtils.degToRad(rb.RotationDegrees.x), THREE.MathUtils.degToRad(rb.RotationDegrees.y), THREE.MathUtils.degToRad(rb.RotationDegrees.z), 'XYZ');
+                block.doTransformChanged();
+            }
             if (rb.Center) {
                 block.setPosition(new THREE.Vector3(rb.Center.x, rb.Center.y, rb.Center.z));
             }

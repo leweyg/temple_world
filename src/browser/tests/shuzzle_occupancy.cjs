@@ -24,6 +24,9 @@ for (const file of ['code/resource_tree', 'fields/temple_field',
 context.level = JSON.parse(fs.readFileSync(path.join(__dirname,
     '../../../content/spaces/east/altars/east_altar_0.json'), 'utf8'));
 const puzzle = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
+assert.deepEqual(puzzle.blocks[0].snapPosition.toArray(), [0, 0, 3]);
+assert(puzzle.blocks[0].snapQuaternion.angleTo(new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(-Math.PI / 2, 0, 0, 'XYZ'))) < 1e-7);
 // Existing motion checks run without board limits; bounded placement is tested below.
 for (const block of puzzle.blocks) block.isGameBound = false;
 const keys = () => [...puzzle.occupiedCells.keys()].sort();
@@ -241,7 +244,7 @@ assert(!moving.snapPosition.equals(new THREE.Vector3(1, 1, 1)), 'unbound blocks 
 context.narrowLevel = {test: {Board: {
     Bounds: {min: {x: 0, y: 0, z: 0}, max: {x: 1, y: 0, z: 0}},
     Goal: sourceBoard.Goal,
-    Blocks: [{...sourceBoard.Blocks[0], Center: {x: 0, y: 0, z: 0},
+    Blocks: [{...sourceBoard.Blocks[0], RotationDegrees: {x: 0, y: 0, z: 0}, Center: {x: 0, y: 0, z: 0},
         Boxes: [{x: 0, y: 0, z: 0}, {x: 1, y: 0, z: 0}]}]
 }}};
 const narrow = vm.runInContext('new SpaceAltarShuzzleInstance(narrowLevel, new THREE.Group(), new ResourceTree())', context);
