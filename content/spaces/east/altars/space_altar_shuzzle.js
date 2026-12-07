@@ -78,8 +78,16 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
         }
         for (var _i = 0, _a = goalData.Boxes; _i < _a.length; _i++) {
             var box = _a[_i];
-            var cell = new THREE.Vector3(box.x, box.y, box.z).add(goal.position).round();
+            // Shuzzle exports bake Center into the goal mesh, but Boxes remain
+            // centered around zero. Include that baked offset as well as the
+            // displayed goal object's translation before testing membership.
+            var cell = new THREE.Vector3(box.x, box.y, box.z)
+                .add(goal.position).add(goal.position).round();
             this.goalCells.add("".concat(cell.x, ",").concat(cell.y, ",").concat(cell.z));
+            // Keep the displayed goal reachable when its offset exceeds the
+            // original exported board bounds.
+            if (goal.position.lengthSq() > 0)
+                this.gridBounds.expandByPoint(cell);
         }
         this.scene.add(goal);
         var resBlocks = resData.Board.Blocks;

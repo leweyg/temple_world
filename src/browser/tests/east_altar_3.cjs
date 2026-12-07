@@ -39,10 +39,32 @@ for (const file of ['code/resource_tree', 'fields/temple_field', 'spaces/east/al
             'each initially flat piece rests on the floor');
     }
     const cellsBefore = [...puzzle.occupiedCells.keys()].sort();
+    const goal = puzzle.scene.getObjectByName('ShuzzleGoal');
+    const goalBounds = new THREE.Box3().setFromObject(goal);
+    const logicalBounds = new THREE.Box3();
+    for (const key of puzzle.goalCells) {
+        const cell = new THREE.Vector3(...key.split(',').map(Number));
+        assert(puzzle.gridBounds.containsPoint(cell), 'all displayed goal cells remain reachable');
+        for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
+            logicalBounds.expandByPoint(puzzle.scene.localToWorld(cell.clone().add(new THREE.Vector3(x, y, z))));
+        }
+    }
+    assert(logicalBounds.min.distanceTo(goalBounds.min) < 1e-8);
+    assert(logicalBounds.max.distanceTo(goalBounds.max) < 1e-8,
+        'goal voxel bounds match rendered goal after the entire puzzle is rotated');
+    assert(puzzle.goalCells.has('0,0,6'), 'top of displayed goal is highlighted');
+    assert(!puzzle.goalCells.has('0,0,0'), 'old offset position is no longer highlighted');
     puzzle.scene.rotateX(Math.PI / 2);
     puzzle.scene.rotateY(0.5);
     puzzle.updateOccupancy();
     assert.deepEqual([...puzzle.occupiedCells.keys()].sort(), cellsBefore, 'whole-puzzle rotation preserves voxel occupancy');
+    const single = puzzle.blocks[3];
+    single.setPosition(new THREE.Vector3(0, 0, 6));
+    single.doFocusedChanged(true, true);
+    assert(single.snapPosition.equals(new THREE.Vector3(0, 0, 6)));
+    assert(puzzle.matchedVoxelLines.visible, 'voxel at displayed goal tip highlights green');
+    single.setPosition(new THREE.Vector3(0, 0, 0));
+    assert.equal(puzzle.matchedVoxelLines.visible, false, 'old misplaced goal position stays orange');
     puzzle.goalCells = new Set(puzzle.occupiedCells.keys());
     puzzle.updateOccupancy();
     assert.equal(solves, 1, 'solve callback is connected');
