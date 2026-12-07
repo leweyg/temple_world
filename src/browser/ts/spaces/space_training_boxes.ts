@@ -38,22 +38,12 @@ class SpaceTrainingBoxes {
             offering.updateWorldMatrix(true, false);
             plate.geometry.computeBoundingBox();
             const bounds = plate.geometry.boundingBox!;
-            let closestDistance = Infinity;
-            // Include center and holder rim; measure to the closest point on
-            // the altar top rather than demanding exact center alignment.
-            for (let i = -1; i < 32; i++) {
-                const point = i < 0 ? new THREE.Vector3() : new THREE.Vector3(
-                    Math.cos(i * Math.PI / 16) * 0.425, 0, Math.sin(i * Math.PI / 16) * 0.425);
-                offering.localToWorld(point);
-                const local = plate.worldToLocal(point.clone());
-                if (local.y < bounds.max.y - 0.1) continue;
-                const closest = new THREE.Vector3(
-                    THREE.MathUtils.clamp(local.x, bounds.min.x, bounds.max.x), bounds.max.y,
-                    THREE.MathUtils.clamp(local.z, bounds.min.z, bounds.max.z));
-                plate.localToWorld(closest);
-                closestDistance = Math.min(closestDistance, point.distanceTo(closest));
-            }
-            nearby = closestDistance <= 0.35;
+            const center = bounds.getCenter(new THREE.Vector3());
+            center.y = bounds.max.y;
+            plate.localToWorld(center);
+            const offeringCenter = offering.getWorldPosition(new THREE.Vector3());
+            const local = plate.worldToLocal(offeringCenter.clone());
+            nearby = local.y >= bounds.max.y - 0.1 && offeringCenter.distanceTo(center) <= 0.175;
         }
         // Tint every focus-state material so hovering cannot erase proximity feedback.
         const materials = new Set<THREE.MeshToonMaterial>();
