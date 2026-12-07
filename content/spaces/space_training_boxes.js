@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { TempleFieldPrimeShape } from '../fields/temple_field_prime_shape.js';
 import { ResourceTree } from '../code/resource_tree.js';
 var SpaceTrainingBoxes = /** @class */ (function () {
-    function SpaceTrainingBoxes(sceneParent, resParent) {
+    function SpaceTrainingBoxes(sceneParent, resParent, movable) {
+        if (movable === void 0) { movable = false; }
         var _this = this;
+        this.movable = movable;
         this.positioned = false;
         this.res = resParent.subResourceSceneClean("SpaceTrainingBoxes", sceneParent);
         var node = this.res.ensureInstance().asObject3D();
         this.prim = new TempleFieldPrimeShape(node, this.res);
+        // Focus enables holding and movement; keep the altar fixed unless opted in.
+        this.prim.is_focusable = this.movable;
         this.prim.instanceAsync(node)
             .then(function (k) {
             var _a, _b;

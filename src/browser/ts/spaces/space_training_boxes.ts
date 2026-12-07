@@ -8,10 +8,12 @@ class SpaceTrainingBoxes {
     prim : TempleFieldPrimeShape;
     private positioned = false;
 
-    constructor(sceneParent:THREE.Object3D, resParent:ResourceTree) {
+    constructor(sceneParent:THREE.Object3D, resParent:ResourceTree, readonly movable = false) {
         this.res = resParent.subResourceSceneClean("SpaceTrainingBoxes",sceneParent);
         const node = this.res.ensureInstance().asObject3D();
         this.prim = new TempleFieldPrimeShape(node, this.res);
+        // Focus enables holding and movement; keep the altar fixed unless opted in.
+        this.prim.is_focusable = this.movable;
         this.prim.instanceAsync(node)
             .then(k => {
                 const shape = k.asObject3D();
