@@ -6,6 +6,7 @@ class TempleFieldBase extends ResourceTree {
     is_focusable : boolean = false;
     is_holdable = true;
     displayName = '';
+    onHold: (() => void) | null = null;
     // Holding an anchored field orbits the viewer instead of moving the field.
     isOrbitAnchor = false;
     resourceParent : ResourceTree;

@@ -1,6 +1,15 @@
 
 import * as THREE from 'three';
 import type { TempleTime } from '../temple_time.js';
+import { TempleFieldBase } from '../fields/temple_field.js';
+import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
+
+interface MapDestination {
+    id: string;
+    name: string;
+    position: THREE.Vector3;
+    activate: () => void;
+}
 
 class TempleSpaceMapBuilder {
     scene : THREE.Object3D;
@@ -37,6 +46,11 @@ class TempleSpaceMapBuilder {
     hologramDistance = 4;
     hologramScale = 0.006;
     hologramZoom = 4;
+    hologramMinZoom = 1;
+    hologramZoomStartPitch = 45;
+    hologramZoomEndPitch = 75;
+    private currentHologramZoom = 1;
+    private destinations = new Map<string, {mesh: THREE.Mesh<THREE.OctahedronGeometry, THREE.MeshBasicMaterial>, field: TempleFieldBase}>();
     // Twice the original map half-width, independent of zoom.
     hologramCropRadius = 1.35;
 
@@ -80,6 +94,9 @@ class TempleSpaceMapBuilder {
         templeLines: THREE.LineSegments | null = null, time?: TempleTime) {
         const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
         this.hologramToggleElapsed += Math.max(0, time?.realDt ?? 0);
+        const pitch = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)));
+        const zoomT = THREE.MathUtils.smoothstep(pitch, this.hologramZoomStartPitch, this.hologramZoomEndPitch);
+        this.currentHologramZoom = THREE.MathUtils.lerp(this.hologramMinZoom, this.hologramZoom, zoomT);
         const fadeT = Math.min(1, this.hologramToggleElapsed / this.hologramToggleDuration);
         this.hologramToggleOpacity = THREE.MathUtils.lerp(this.hologramToggleFrom,
             this.hologramEnabled ? 1 : 0, fadeT * fadeT * (3 - 2 * fadeT));
@@ -133,6 +150,11 @@ class TempleSpaceMapBuilder {
                 this.hologramTemple = null;
                 this.hologramTempleMaterial = null;
                 this.skyBeacons = null;
+                for (const marker of Array.from(this.destinations.values())) {
+                    marker.mesh.geometry.dispose();
+                    marker.mesh.material.dispose();
+                }
+                this.destinations.clear();
                 this.hologram = null;
             });
         }
@@ -152,7 +174,7 @@ class TempleSpaceMapBuilder {
         this.mesh.updateWorldMatrix(true, false);
         const localPlayer = this.mesh.worldToLocal(playerWorld.clone());
         this.hologramMesh!.position.copy(localPlayer).multiplyScalar(-1);
-        const mapScale = this.hologramScale * this.hologramZoom;
+        const mapScale = this.hologramScale * this.currentHologramZoom;
         this.hologramHeading!.scale.setScalar(mapScale);
         this.hologramMaterial!.uniforms.uHologramCenter.value.copy(localPlayer);
         this.hologramMaterial!.uniforms.uHologramScale.value = mapScale;
@@ -166,6 +188,52 @@ class TempleSpaceMapBuilder {
         this.mesh.getWorldQuaternion(terrainRotation);
         this.hologramHeading!.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading).multiply(terrainRotation);
         this.updateTempleHologram(templeLines);
+    }
+
+    updateDestinations(destinations: MapDestination[]) {
+        if (!this.hologramMesh || !this.hologram?.visible) return;
+        const active = new Set(destinations.map(destination => destination.id));
+        for (const [id, marker] of Array.from(this.destinations.entries())) {
+            if (!active.has(id)) marker.mesh.visible = false;
+        }
+        const scale = this.hologramScale * this.currentHologramZoom;
+        const cropCenter = this.hologramMaterial!.uniforms.uHologramCenter.value as THREE.Vector3;
+        for (const destination of destinations) {
+            let marker = this.destinations.get(destination.id);
+            if (!marker) {
+                const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(1),
+                    new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, depthTest: false, depthWrite: false}));
+                mesh.name = `Minimap ${destination.name}`;
+                mesh.userData.cameraCollision = false;
+                mesh.renderOrder = 8;
+                const field = new TempleFieldBase(destination.id, new ResourceTree(), new ResourceType());
+                field.is_focusable = true;
+                field.is_holdable = false;
+                field.state_instance_latest = ResourceInstance.fromObject3D(mesh, new ResourceData(field.resource_type, {mesh}, field));
+                field.doFocusedChanged = (_held, centered) => mesh.material.color.setHex(centered ? 0xffdd66 : 0xffffff);
+                mesh.userData.field = field;
+                this.hologramMesh.add(mesh);
+                marker = {mesh, field};
+                this.destinations.set(destination.id, marker);
+            }
+            marker.field.displayName = `${destination.name} · teleport`;
+            marker.field.onHold = destination.activate;
+            marker.mesh.position.copy(this.mesh.worldToLocal(destination.position.clone()));
+            // Constant display size across zoom levels; only its map location scales.
+            marker.mesh.scale.setScalar(0.055 / scale);
+            marker.mesh.material.opacity = this.hologramMaterial!.uniforms.uHologramOpacity.value;
+            marker.mesh.visible = marker.mesh.position.distanceTo(cropCenter) * scale < this.hologramCropRadius - 0.055;
+        }
+        this.hologram.updateWorldMatrix(true, true);
+    }
+
+    hoveredDestination(camera: THREE.Camera): TempleFieldBase | null {
+        if (!this.hologram?.visible || this.hologramMaterial!.uniforms.uHologramOpacity.value < 0.2) return null;
+        const ray = new THREE.Raycaster(camera.getWorldPosition(new THREE.Vector3()),
+            camera.getWorldDirection(new THREE.Vector3()));
+        const markers = Array.from(this.destinations.values()).filter(marker => marker.mesh.visible);
+        const hits = ray.intersectObjects(markers.map(marker => marker.mesh), false);
+        return hits.length ? hits[0].object.userData.field as TempleFieldBase : null;
     }
 
     updateAvatarHologram(parts: {scene: THREE.Object3D}[]) {
@@ -683,4 +751,4 @@ class TempleSpaceMapBuilder {
 
 }
 
-export { TempleSpaceMapBuilder };
+export { TempleSpaceMapBuilder, MapDestination };

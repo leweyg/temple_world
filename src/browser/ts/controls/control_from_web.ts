@@ -102,31 +102,20 @@ class ControlFromWeb {
         event.preventDefault();
         // Locked input need not produce a contextmenu event. Handle the button
         // directly, including a right press while another mouse button is held.
-        this.onSecondaryAction();
+        this.onSecondaryAction(true, event);
     }
 
-    onSecondaryAction(fromMouseDown = true) {
+    onSecondaryAction(fromMouseDown = true, event?: MouseEvent) {
         this.hasClicked = true;
         this.updateInputStatus();
         // One action per physical right-click, even if contextmenu arrives later.
         this.suppressCaptureContextMenu = fromMouseDown;
-        // Input-level escape ladder: drop first, release capture on the next
-        // right-click, then resume toggling capture. Never leave "sticky" holding:
-        // cancel the left-click gesture so its eventual release cannot re-grab.
+        // Cancel focus first so releasing the button cannot pick up an object.
         this.stopMouseFocus(true);
-        if (this.tryDropHeldObject()) {
-            for (const stream of this.controlGroup.getActives()) {
-                if (stream.mode === ControllerMode.Aim || stream.mode === ControllerMode.RotatingObject
-                    || stream.mode === ControllerMode.PushingObject) {
-                    // Also neutralize an overlapping touch focus/object gesture.
-                    stream.mode = ControllerMode.None;
-                    stream.unitCurrent.set(0, 0, 0);
-                }
-            }
-            return;
-        }
-        if (this.isMouseCaptured) this.rightClickExitPending = true;
-        void this.toggleMouseCapture();
+        if (this.isMouseCaptured || this.mouseCapturePending) {
+            if (this.isMouseCaptured) this.rightClickExitPending = true;
+            void this.toggleMouseCapture();
+        } else this.openContextMenu(event);
     }
 
     stopMouseFocus(cancelled = false) {
@@ -254,7 +243,8 @@ class ControlFromWeb {
 
     constructor(domElement:HTMLElement, controlGroup : ControllerGroup,
         public tryDropHeldObject:()=>boolean = () => false,
-        public requestInputFrame:()=>void = () => {}) {
+        public requestInputFrame:()=>void = () => {},
+        public openContextMenu:(event?: MouseEvent)=>void = () => {}) {
         this.domElement = domElement;
         this.controlGroup = controlGroup;
         this.domElement.style.touchAction = "none"; // disables default scroll
@@ -286,7 +276,7 @@ class ControlFromWeb {
             if (this.suppressCaptureContextMenu) return;
             // Touch long-press is not a request for mouse capture.
             if (this.touchIds.size === 0 && (ev as PointerEvent).pointerType !== 'touch') {
-                this.onSecondaryAction(false);
+                this.onSecondaryAction(false, ev);
             }
         });
         this.domElement.addEventListener('dblclick', ev => {

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { TempleSpaceDirectionsBuilder } from './space_directions.js'
 import { TempleLights } from './space_lights.js'
 import { TempleSpaceMapBuilder } from './space_map.js'
+import type { MapDestination } from './space_map.js';
 import { TempleSpaceKalaChakra } from './space_kalachakra.js'
 import { ResourceTree } from '../code/resource_tree.js';
 import { SpaceTrainingBoxes } from './space_training_boxes.js';
@@ -23,6 +24,7 @@ class TempleSpace {
     terrainMap: TempleSpaceMapBuilder | null = null;
     temple: TempleSpaceKalaChakra | null = null;
     eastAltar: SpaceEastAltar0 | null = null;
+    // Follow-up: investigate reports that puzzle 3's blocks cannot be hovered.
     eastAltar3: SpaceEastAltar3 | null = null;
     trainingBoxes: SpaceTrainingBoxes | null = null;
     pyramidCandle: SpaceTrainingCandle | null = null;
@@ -137,9 +139,39 @@ class TempleSpace {
             .getSize(new THREE.Vector3()).y : 22;
     }
 
+    mapDestinations(): MapDestination[] {
+        const destinations: MapDestination[] = [];
+        for (const [id, name, altar] of [
+            ['east_altar_0', 'altar 2', this.eastAltar],
+            ['east_altar_3', 'altar 3', this.eastAltar3],
+        ] as const) {
+            const puzzle = altar?.shuzzle;
+            if (!puzzle) continue;
+            const goal = puzzle.scene.getObjectByName('ShuzzleGoal');
+            if (!goal) continue;
+            goal.updateWorldMatrix(true, true);
+            const position = new THREE.Box3().setFromObject(goal).getCenter(new THREE.Vector3());
+            destinations.push({id, name, position, activate: () => {
+                puzzle.scene.updateWorldMatrix(true, true);
+                const bounds = new THREE.Box3().setFromObject(puzzle.scene);
+                const center = bounds.getCenter(new THREE.Vector3());
+                const size = bounds.getSize(new THREE.Vector3());
+                const approach = this.world.avatar.scene.getWorldPosition(new THREE.Vector3()).sub(center).setY(0);
+                if (approach.lengthSq() < 0.001) approach.set(0, 0, 1);
+                approach.normalize();
+                const distance = (Math.abs(approach.x) * size.x + Math.abs(approach.z) * size.z) / 2 + 3;
+                const arrival = center.clone().addScaledVector(approach, distance);
+                arrival.y = Math.max(0, bounds.min.y);
+                this.world.teleportAvatar(arrival, center);
+            }});
+        }
+        return destinations;
+    }
+
     onShuzzleSolved(shuzzle: SpaceAltarShuzzleInstance, beaconId = 'blocks') {
         const goal = shuzzle.scene.getObjectByName('ShuzzleGoal');
         if (goal) {
+            goal.updateWorldMatrix(true, true);
             const origin = new THREE.Box3().setFromObject(goal).getCenter(new THREE.Vector3());
             this.completionBeacons.activate(beaconId, origin, this.completionBeaconHeight());
         }

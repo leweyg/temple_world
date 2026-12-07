@@ -34,6 +34,7 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
         if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
     }
 };
+import * as THREE from 'three';
 import { TempleTime } from './temple_time.js';
 import { TempleAvatar } from './avatar/temple_avatar.js';
 import { TempleSpace } from './spaces/temple_space.js';
@@ -103,6 +104,21 @@ var TempleWorld = /** @class */ (function () {
             return;
         this.avatar.focus.ensureFocus(null, null);
         this.avatar.pose.applySpawn(this.currentSpawn);
+        this.time.requestRealtimeForDuration(2);
+    };
+    TempleWorld.prototype.teleportAvatar = function (worldPosition, worldTarget) {
+        if (this.isSpawnLoading)
+            return;
+        this.avatar.focus.ensureFocus(null, null);
+        var pose = this.avatar.pose;
+        var position = this.worldScene.worldToLocal(worldPosition.clone());
+        var target = this.worldScene.worldToLocal(worldTarget.clone());
+        var direction = target.sub(position).setY(0).normalize();
+        var yaw = Math.atan2(-direction.x, -direction.z);
+        var pitch = THREE.MathUtils.degToRad(-10);
+        var facing = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+        var cameraPosition = position.clone().add(pose.viewOffset).addScaledVector(facing, -pose.viewDistanceAdjusted);
+        pose.applySpawn({ avatarPosition: position, cameraPosition: cameraPosition, cameraOrientationDegrees: { yaw: THREE.MathUtils.radToDeg(yaw), pitch: -10, roll: 0 } });
         this.time.requestRealtimeForDuration(2);
     };
     TempleWorld.prototype.onPreRender = function () {

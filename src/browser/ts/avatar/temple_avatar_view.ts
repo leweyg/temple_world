@@ -33,6 +33,7 @@ class TempleAvatarView {
         world.space?.terrainMap?.updateFloorHologram(temple?.scene ?? null, temple?.lines ?? null,
             temple?.firstFloorMapLayout(), shuzzleSolved ? 0.8 : 0.25, shuzzleSolved, world.time);
         world.space?.terrainMap?.updateCompletionBeacons(world.space.completionBeacons.lines);
+        world.space?.terrainMap?.updateDestinations(world.space.mapDestinations());
         const origin = this.cameraThree.position;
 
         this.forwardWorld.copy(this.forwardLocal);
@@ -54,6 +55,7 @@ class TempleAvatarView {
                 //console.log("Hit not focusable.");
             }
         }
+        hitField = world.space?.terrainMap?.hoveredDestination(this.cameraThree) ?? hitField;
         this.centerField = hitField;
         // Hover follows the latest ray hit even outside aim mode. Synchronize
         // every hit-test because dropping/aim controls can also change focus.

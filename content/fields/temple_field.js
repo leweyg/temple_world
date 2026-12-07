@@ -23,6 +23,7 @@ var TempleFieldBase = /** @class */ (function (_super) {
         _this.is_focusable = false;
         _this.is_holdable = true;
         _this.displayName = '';
+        _this.onHold = null;
         // Holding an anchored field orbits the viewer instead of moving the field.
         _this.isOrbitAnchor = false;
         _this.resourceParent = resourceParent;

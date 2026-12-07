@@ -87,6 +87,22 @@ class TempleWorld {
         this.time.requestRealtimeForDuration(2);
     }
 
+    teleportAvatar(worldPosition: THREE.Vector3, worldTarget: THREE.Vector3) {
+        if (this.isSpawnLoading) return;
+        this.avatar.focus.ensureFocus(null, null);
+        const pose = this.avatar.pose;
+        const position = this.worldScene.worldToLocal(worldPosition.clone());
+        const target = this.worldScene.worldToLocal(worldTarget.clone());
+        const direction = target.sub(position).setY(0).normalize();
+        const yaw = Math.atan2(-direction.x, -direction.z);
+        const pitch = THREE.MathUtils.degToRad(-10);
+        const facing = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+        const cameraPosition = position.clone().add(pose.viewOffset).addScaledVector(facing, -pose.viewDistanceAdjusted);
+        pose.applySpawn({avatarPosition: position, cameraPosition,
+            cameraOrientationDegrees: {yaw: THREE.MathUtils.radToDeg(yaw), pitch: -10, roll: 0}});
+        this.time.requestRealtimeForDuration(2);
+    }
+
     onPreRender() {
         this.stats.count_renders++;
         this.time.stepTime();

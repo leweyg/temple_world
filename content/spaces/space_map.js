@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { TempleFieldBase } from '../fields/temple_field.js';
+import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
 var TempleSpaceMapBuilder = /** @class */ (function () {
     function TempleSpaceMapBuilder(parentScene) {
         var _this = this;
@@ -31,6 +33,11 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.hologramDistance = 4;
         this.hologramScale = 0.006;
         this.hologramZoom = 4;
+        this.hologramMinZoom = 1;
+        this.hologramZoomStartPitch = 45;
+        this.hologramZoomEndPitch = 75;
+        this.currentHologramZoom = 1;
+        this.destinations = new Map();
         // Twice the original map half-width, independent of zoom.
         this.hologramCropRadius = 1.35;
         this.hologramEnabled = true;
@@ -126,6 +133,9 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         if (templeLines === void 0) { templeLines = null; }
         var forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
         this.hologramToggleElapsed += Math.max(0, (_a = time === null || time === void 0 ? void 0 : time.realDt) !== null && _a !== void 0 ? _a : 0);
+        var pitch = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(forward.y, -1, 1)));
+        var zoomT = THREE.MathUtils.smoothstep(pitch, this.hologramZoomStartPitch, this.hologramZoomEndPitch);
+        this.currentHologramZoom = THREE.MathUtils.lerp(this.hologramMinZoom, this.hologramZoom, zoomT);
         var fadeT = Math.min(1, this.hologramToggleElapsed / this.hologramToggleDuration);
         this.hologramToggleOpacity = THREE.MathUtils.lerp(this.hologramToggleFrom, this.hologramEnabled ? 1 : 0, fadeT * fadeT * (3 - 2 * fadeT));
         var pitchFade = this.hologramPitchFade(camera);
@@ -181,6 +191,12 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
                 _this.hologramTemple = null;
                 _this.hologramTempleMaterial = null;
                 _this.skyBeacons = null;
+                for (var _i = 0, _f = Array.from(_this.destinations.values()); _i < _f.length; _i++) {
+                    var marker = _f[_i];
+                    marker.mesh.geometry.dispose();
+                    marker.mesh.material.dispose();
+                }
+                _this.destinations.clear();
                 _this.hologram = null;
             });
         }
@@ -202,7 +218,7 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.mesh.updateWorldMatrix(true, false);
         var localPlayer = this.mesh.worldToLocal(playerWorld.clone());
         this.hologramMesh.position.copy(localPlayer).multiplyScalar(-1);
-        var mapScale = this.hologramScale * this.hologramZoom;
+        var mapScale = this.hologramScale * this.currentHologramZoom;
         this.hologramHeading.scale.setScalar(mapScale);
         this.hologramMaterial.uniforms.uHologramCenter.value.copy(localPlayer);
         this.hologramMaterial.uniforms.uHologramScale.value = mapScale;
@@ -216,6 +232,59 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.mesh.getWorldQuaternion(terrainRotation);
         this.hologramHeading.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -heading).multiply(terrainRotation);
         this.updateTempleHologram(templeLines);
+    };
+    TempleSpaceMapBuilder.prototype.updateDestinations = function (destinations) {
+        var _a;
+        if (!this.hologramMesh || !((_a = this.hologram) === null || _a === void 0 ? void 0 : _a.visible))
+            return;
+        var active = new Set(destinations.map(function (destination) { return destination.id; }));
+        for (var _i = 0, _b = Array.from(this.destinations.entries()); _i < _b.length; _i++) {
+            var _c = _b[_i], id = _c[0], marker = _c[1];
+            if (!active.has(id))
+                marker.mesh.visible = false;
+        }
+        var scale = this.hologramScale * this.currentHologramZoom;
+        var cropCenter = this.hologramMaterial.uniforms.uHologramCenter.value;
+        var _loop_1 = function (destination) {
+            var marker = this_1.destinations.get(destination.id);
+            if (!marker) {
+                var mesh_1 = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false, depthWrite: false }));
+                mesh_1.name = "Minimap ".concat(destination.name);
+                mesh_1.userData.cameraCollision = false;
+                mesh_1.renderOrder = 8;
+                var field = new TempleFieldBase(destination.id, new ResourceTree(), new ResourceType());
+                field.is_focusable = true;
+                field.is_holdable = false;
+                field.state_instance_latest = ResourceInstance.fromObject3D(mesh_1, new ResourceData(field.resource_type, { mesh: mesh_1 }, field));
+                field.doFocusedChanged = function (_held, centered) { return mesh_1.material.color.setHex(centered ? 0xffdd66 : 0xffffff); };
+                mesh_1.userData.field = field;
+                this_1.hologramMesh.add(mesh_1);
+                marker = { mesh: mesh_1, field: field };
+                this_1.destinations.set(destination.id, marker);
+            }
+            marker.field.displayName = "".concat(destination.name, " \u00B7 teleport");
+            marker.field.onHold = destination.activate;
+            marker.mesh.position.copy(this_1.mesh.worldToLocal(destination.position.clone()));
+            // Constant display size across zoom levels; only its map location scales.
+            marker.mesh.scale.setScalar(0.055 / scale);
+            marker.mesh.material.opacity = this_1.hologramMaterial.uniforms.uHologramOpacity.value;
+            marker.mesh.visible = marker.mesh.position.distanceTo(cropCenter) * scale < this_1.hologramCropRadius - 0.055;
+        };
+        var this_1 = this;
+        for (var _d = 0, destinations_1 = destinations; _d < destinations_1.length; _d++) {
+            var destination = destinations_1[_d];
+            _loop_1(destination);
+        }
+        this.hologram.updateWorldMatrix(true, true);
+    };
+    TempleSpaceMapBuilder.prototype.hoveredDestination = function (camera) {
+        var _a;
+        if (!((_a = this.hologram) === null || _a === void 0 ? void 0 : _a.visible) || this.hologramMaterial.uniforms.uHologramOpacity.value < 0.2)
+            return null;
+        var ray = new THREE.Raycaster(camera.getWorldPosition(new THREE.Vector3()), camera.getWorldDirection(new THREE.Vector3()));
+        var markers = Array.from(this.destinations.values()).filter(function (marker) { return marker.mesh.visible; });
+        var hits = ray.intersectObjects(markers.map(function (marker) { return marker.mesh; }), false);
+        return hits.length ? hits[0].object.userData.field : null;
     };
     TempleSpaceMapBuilder.prototype.updateAvatarHologram = function (parts) {
         var _a, _b;

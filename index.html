@@ -524,7 +524,12 @@
                     focus.ensureHeld(null);
                     templeWorldInst.time.requestUpdate();
                     return true;
-                }, () => templeWorldInst.time.requestMouseMoveUpdate());
+                }, () => templeWorldInst.time.requestMouseMoveUpdate(), event => {
+                    if (event) menuCursor = {x: event.clientX, y: event.clientY};
+                    setMainMenuOpen(true);
+                    menuAtCursor = true;
+                    positionMenuAtCursor();
+                });
 				window.continueMouseControls = () => {
 					if (!webControl.isMouseCaptured && !webControl.mouseCapturePending) webControl.toggleMouseCapture();
 				};

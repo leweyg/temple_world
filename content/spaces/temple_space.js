@@ -15,6 +15,7 @@ var TempleSpace = /** @class */ (function () {
         this.terrainMap = null;
         this.temple = null;
         this.eastAltar = null;
+        // Follow-up: investigate reports that puzzle 3's blocks cannot be hovered.
         this.eastAltar3 = null;
         this.trainingBoxes = null;
         this.pyramidCandle = null;
@@ -126,10 +127,47 @@ var TempleSpace = /** @class */ (function () {
         return this.temple ? new THREE.Box3().setFromObject(this.temple.lines)
             .getSize(new THREE.Vector3()).y : 22;
     };
+    TempleSpace.prototype.mapDestinations = function () {
+        var _this_1 = this;
+        var destinations = [];
+        var _loop_1 = function (id, name_1, altar) {
+            var puzzle = altar === null || altar === void 0 ? void 0 : altar.shuzzle;
+            if (!puzzle)
+                return "continue";
+            var goal = puzzle.scene.getObjectByName('ShuzzleGoal');
+            if (!goal)
+                return "continue";
+            goal.updateWorldMatrix(true, true);
+            var position = new THREE.Box3().setFromObject(goal).getCenter(new THREE.Vector3());
+            destinations.push({ id: id, name: name_1, position: position, activate: function () {
+                    puzzle.scene.updateWorldMatrix(true, true);
+                    var bounds = new THREE.Box3().setFromObject(puzzle.scene);
+                    var center = bounds.getCenter(new THREE.Vector3());
+                    var size = bounds.getSize(new THREE.Vector3());
+                    var approach = _this_1.world.avatar.scene.getWorldPosition(new THREE.Vector3()).sub(center).setY(0);
+                    if (approach.lengthSq() < 0.001)
+                        approach.set(0, 0, 1);
+                    approach.normalize();
+                    var distance = (Math.abs(approach.x) * size.x + Math.abs(approach.z) * size.z) / 2 + 3;
+                    var arrival = center.clone().addScaledVector(approach, distance);
+                    arrival.y = Math.max(0, bounds.min.y);
+                    _this_1.world.teleportAvatar(arrival, center);
+                } });
+        };
+        for (var _i = 0, _a = [
+            ['east_altar_0', 'altar 2', this.eastAltar],
+            ['east_altar_3', 'altar 3', this.eastAltar3],
+        ]; _i < _a.length; _i++) {
+            var _b = _a[_i], id = _b[0], name_1 = _b[1], altar = _b[2];
+            _loop_1(id, name_1, altar);
+        }
+        return destinations;
+    };
     TempleSpace.prototype.onShuzzleSolved = function (shuzzle, beaconId) {
         if (beaconId === void 0) { beaconId = 'blocks'; }
         var goal = shuzzle.scene.getObjectByName('ShuzzleGoal');
         if (goal) {
+            goal.updateWorldMatrix(true, true);
             var origin_2 = new THREE.Box3().setFromObject(goal).getCenter(new THREE.Vector3());
             this.completionBeacons.activate(beaconId, origin_2, this.completionBeaconHeight());
         }

@@ -37,7 +37,9 @@ function setup() {
     }
     context.requestInputFrame = () => inputFrames++;
     const input = vm.runInContext('new ControlFromWeb(canvas, new ControllerGroup(), () => false, requestInputFrame)', context);
-    return {document, canvas, input, label, window, get inputFrames() {return inputFrames;},
+    let menus = 0;
+    input.openContextMenu = () => menus++;
+    return {document, canvas, input, label, window, get menus() {return menus;}, get inputFrames() {return inputFrames;},
         connectAvatar(held = null) {
             context.input = input; context.held = held;
             vm.runInContext(`
@@ -138,14 +140,14 @@ function setup() {
         }
     }
     const learned = setup();
-    learned.menu(); learned.lock(); learned.unlock(); // Escape is not a learned right-click exit.
+    learned.input.toggleMouseCapture(); learned.lock(); learned.unlock(); // Escape is not a learned right-click exit.
     assert.equal(learned.input.rightClickExitCount, 0);
     for (let count = 1; count <= 2; count++) {
-        learned.press(); learned.lock(); learned.press(); learned.menu(); learned.unlock(); learned.menu();
+        learned.input.toggleMouseCapture(); learned.lock(); learned.press(); learned.menu(); learned.unlock(); learned.menu();
         assert.equal(learned.input.rightClickExitCount, count);
         assert.equal(learned.label.textContent, count === 2 ? '' : '(hold to focus)');
     }
-    learned.press(); learned.lock();
+    learned.input.toggleMouseCapture(); learned.lock();
     assert.equal(learned.label.textContent, '', 'both capture hints disappear after two exits');
     learned.input.touchIds.add(1); learned.input.updateInputStatus();
     assert.equal(learned.label.textContent, '(one touch)', 'other status messages remain available');
@@ -157,7 +159,7 @@ function setup() {
     assert.equal(hoverTime.requests, 0, 'hover does not request pointer capture');
     hoverTime.expireTimers();
     assert.equal(hoverTime.inputFrames, 1, 'hover does not schedule a continuing loop');
-    hoverTime.menu(); hoverTime.lock();
+    hoverTime.input.toggleMouseCapture(); hoverTime.lock();
     hoverTime.document.fire('mousemove', {clientX: 26, clientY: 30, movementX: 1, movementY: 0});
     assert.equal(hoverTime.inputFrames, 2, 'captured movement requests one input frame too');
     // The entry press drives actual aim/zoom before and after pointer lock.
@@ -249,27 +251,27 @@ function setup() {
     console.log('PASS: touch drag requires 120 fresh pixels per turn');
     // No contextmenu is required to exit, even with stale touches or button chords.
     for (const props of [{}, {buttons: 3}, {button: 0, ctrlKey: true}]) {
-        const s = setup(); s.menu(); s.lock(); s.input.touchIds.add(7); s.press(props);
+        const s = setup(); s.input.toggleMouseCapture(); s.lock(); s.input.touchIds.add(7); s.press(props);
         assert.equal(s.exits, 1);
         s.unlock(); s.menu(); s.menu(); assert.equal(s.requests, 1);
-        s.input.touchIds.clear(); s.press(); s.menu(); assert.equal(s.requests, 2);
+        s.input.touchIds.clear(); s.press(); s.menu(); assert.equal(s.requests, 1); assert.equal(s.menus, 1);
     }
     // Contextmenu arriving before asynchronous unlock also cannot re-enter.
-    const s = setup(); s.menu(); s.lock(); s.press(); s.menu();
+    const s = setup(); s.input.toggleMouseCapture(); s.lock(); s.press(); s.menu();
     assert.equal(s.exits, 1); s.unlock(); assert.equal(s.label.textContent, '(hold to focus)');
     // Secondary pointerdown must not suppress the mousedown exit event.
     const event = s.canvas.fire('pointerdown', {pointerType: 'mouse', button: 2});
     assert.equal(event.defaultPrevented, undefined);
     // Cancel an outstanding request, including legacy APIs returning void.
-    const pending = setup(); pending.menu(); pending.press(); pending.menu();
+    const pending = setup(); pending.input.toggleMouseCapture(); pending.press(); pending.menu();
     assert.equal(pending.requests, 1); pending.lock(); assert.equal(pending.exits, 1);
     pending.unlock(); assert.equal(pending.label.textContent, '(hold to focus)');
     // Escape and lock errors leave capture available for a later gesture.
-    const escape = setup(); escape.menu(); escape.lock(); escape.unlock(); escape.menu();
+    const escape = setup(); escape.input.toggleMouseCapture(); escape.lock(); escape.unlock(); escape.input.toggleMouseCapture();
     assert.equal(escape.requests, 2); escape.document.fire('pointerlockerror');
-    assert.equal(escape.input.mouseCapturePending, false); escape.menu(); assert.equal(escape.requests, 3);
+    assert.equal(escape.input.mouseCapturePending, false); escape.input.toggleMouseCapture(); assert.equal(escape.requests, 3);
     const denied = setup(); denied.canvas.requestPointerLock = () => Promise.reject(new Error('Denied'));
-    denied.menu(); await new Promise(resolve => setImmediate(resolve)); assert.equal(denied.input.mouseCapturePending, false);
+    denied.press({button: 0}); await new Promise(resolve => setImmediate(resolve)); assert.equal(denied.input.mouseCapturePending, false);
     assert.equal(denied.label.textContent, '(hold to focus)');
     // Wheel input is a temporary independent movement stick.
     const wheel = setup();
@@ -290,7 +292,7 @@ function setup() {
     wheelEvent({deltaX: 1000, deltaY: 1000}); assert(Math.abs(stick.unitCurrent.length() - 16) < 1e-9);
     wheel.expireTimers(); assert.equal(wheel.input.controlGroup.getActives().length, 0);
     wheelEvent(); wheel.window.fire('blur'); assert.equal(wheel.input.controlGroup.getActives().length, 0);
-    wheel.menu(); wheel.lock(); wheelEvent({target: {}});
+    wheel.input.toggleMouseCapture(); wheel.lock(); wheelEvent({target: {}});
     assert(wheel.input.findStreamById(wheel.input.wheelId));
     wheel.press(); assert.equal(wheel.input.controlGroup.getActives().length, 0);
     wheel.unlock(); wheel.expireTimers();
@@ -336,7 +338,7 @@ function setup() {
     assert.equal(desktop.input.findStreamById(desktop.input.wheelId).mode, 'Fly');
     desktop.window.fire('blur');
     const holding = setup(); holding.connectAvatar({});
-    holding.menu(); holding.lock();
+    holding.input.toggleMouseCapture(); holding.lock();
     holding.press({button: 0, clientX: 10, clientY: 20});
     assert.equal(holding.input.findStreamById(holding.input.mouseFocusId).mode, 'RotatingObject');
     holding.window.fire('blur'); assert.equal(holding.input.controlGroup.getActives().length, 0);
@@ -368,34 +370,26 @@ function setup() {
     carry.document.fire('keydown', {key: ' ', code: 'Space'}); carry.stepLift(1.5); near(object.position.y, 0.1);
     carry.document.fire('keyup', {key: ' ', code: 'Space'}); carry.stepLift(3); near(object.position.y, 0);
     for (const props of [{button: 2}, {button: 0, ctrlKey: true}]) {
-        const drop = setup(); drop.connectAvatar(); drop.menu(); drop.lock();
-        let heldObject = true, drops = 0;
-        drop.input.tryDropHeldObject = () => {
-            if (!heldObject) return false;
-            heldObject = false; drops++; return true;
-        };
-        drop.press({button: 0, clientX: 10, clientY: 20});
-        assert(drop.input.findStreamById(drop.input.mouseFocusId));
-        const touchFocus = drop.input.controlGroup.beginStream();
-        touchFocus.mode = 'Aim'; touchFocus.isDown = true;
-        drop.press(props); assert.equal(drops, 1); assert.equal(drop.exits, 0);
-        assert.equal(drop.input.findStreamById(drop.input.mouseFocusId), null);
-        assert.equal(touchFocus.mode, 'None');
-        drop.menu(); drop.menu(); assert.equal(drop.exits, 0);
-        drop.document.fire('mouseup', {button: 0}); assert.equal(heldObject, false);
-        drop.press(props); assert.equal(drop.exits, 1);
-        drop.unlock(); drop.menu(); assert.equal(drop.requests, 1);
-        drop.press(props); drop.menu(); assert.equal(drop.requests, 2);
+        const exit = setup(); exit.connectAvatar(); exit.input.toggleMouseCapture(); exit.lock();
+        let drops = 0;
+        exit.input.tryDropHeldObject = () => {drops++; return true;};
+        exit.press({button: 0, clientX: 10, clientY: 20});
+        assert(exit.input.findStreamById(exit.input.mouseFocusId));
+        exit.press(props);
+        assert.equal(exit.exits, 1, 'right-click immediately exits even while holding');
+        assert.equal(drops, 0, 'release capture does not drop the held object');
+        assert.equal(exit.input.findStreamById(exit.input.mouseFocusId), null);
+        exit.unlock(); exit.menu(); exit.menu();
+        assert.equal(exit.menus, 0, 'delayed native events after exit do not open popup');
+        exit.press(props); exit.menu();
+        assert.equal(exit.menus, 1, 'next uncaptured right-click opens popup once');
+        assert.equal(exit.requests, 1, 'right-click never re-enters capture');
     }
-    // A contextmenu-only trackpad gesture uses the same drop-first priority.
-    const fallback = setup(); let fallbackHeld = true;
-    fallback.input.tryDropHeldObject = () => {
-        const wasHeld = fallbackHeld; fallbackHeld = false; return wasHeld;
-    };
-    fallback.menu(); assert.equal(fallback.requests, 0);
-    fallback.menu(); assert.equal(fallback.requests, 1);
+    const fallback = setup();
+    fallback.menu(); assert.equal(fallback.requests, 0); assert.equal(fallback.menus, 1);
+    fallback.menu(); assert.equal(fallback.requests, 0); assert.equal(fallback.menus, 2);
     console.log('PASS: left-click capture entry, pending clicks, entry double-click and canvas scope');
-    console.log('PASS: right-click drop/release/recapture, Ctrl-click, delayed menus and overlapping focus cancellation');
+    console.log('PASS: right-click exits or opens popup, Ctrl-click, delayed native menus and focus cancellation');
     console.log('PASS: fly lift easing, standalone Space, touch/cancel, overlap, reversal, altitude preservation and carried objects');
     console.log('PASS: held mouse focus/rotate, captured aiming, Space walk/fly transitions and blur cleanup');
     console.log('PASS: wheel directions, units, limits, idle/focus/capture cleanup and gesture scope');

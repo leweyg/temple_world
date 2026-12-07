@@ -23,6 +23,12 @@ var TempleAvatarFocus = /** @class */ (function () {
         this.ensureFocus(newHeld, this.centered);
     };
     TempleAvatarFocus.prototype.ensureFocus = function (newHeld, newCentered) {
+        if (newHeld === null || newHeld === void 0 ? void 0 : newHeld.onHold) {
+            var activate = newHeld.onHold;
+            this.ensureFocus(null, null);
+            activate();
+            return;
+        }
         // Hover-only fields may be inspected, but never enter the held/movement path.
         if ((newHeld === null || newHeld === void 0 ? void 0 : newHeld.is_holdable) === false)
             newHeld = null;

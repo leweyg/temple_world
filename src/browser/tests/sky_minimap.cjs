@@ -62,7 +62,11 @@ const hits = [];
 map.hologramMesh.raycast(new THREE.Raycaster(), hits);
 assert.equal(hits.length, 0);
 assert(map.hologramMaterial.fragmentShader.includes('radius >= uHologramCropRadius) || gridShade < 0.1'));
-assert.equal(map.hologramHeading.scale.x, 0.006 * 4, 'terrain zooms fourfold');
+assert.equal(map.hologramHeading.scale.x, 0.006, 'map starts fully zoomed out');
+look(45); assert.equal(map.currentHologramZoom, 1);
+look(60); assert(Math.abs(map.currentHologramZoom - 2.5) < 1e-10);
+look(75); assert.equal(map.currentHologramZoom, 4);
+look(45); assert.equal(map.currentHologramZoom, 1, 'looking lower zooms back out');
 assert.equal(map.hologramMaterial.uniforms.uHologramCropRadius.value, 1.35, 'crop uses doubled visible radius');
 assert(map.hologramMaterial.fragmentShader.includes('length(vHologramOffset)'), 'crop uses a 3D sphere');
 for (const yaw of [0, 0.7, Math.PI / 2, Math.PI]) {
@@ -98,7 +102,7 @@ assert.equal(map.hologramTempleMaterial.uniforms.cropRadius, map.hologramMateria
 const templePoint = new THREE.Vector3(2, 4, 0);
 const originalWorld = templeLines.localToWorld(templePoint.clone());
 const miniatureWorld = map.hologramTemple.localToWorld(templePoint.clone());
-const expectedWorld = originalWorld.sub(player).multiplyScalar(map.hologramScale * map.hologramZoom)
+const expectedWorld = originalWorld.sub(player).multiplyScalar(map.hologramScale * map.currentHologramZoom)
     .add(map.hologram.getWorldPosition(new THREE.Vector3()));
 assert(miniatureWorld.distanceTo(expectedWorld) < 1e-8, 'temple matches real terrain/player-relative placement');
 const templeHits = [];
@@ -124,7 +128,7 @@ camera.updateMatrixWorld(true);
 for (let i = 0; i < bodyParts.length; i++) {
     const marker = map.avatarArrows[i];
     const partWorld = bodyParts[i].scene.getWorldPosition(new THREE.Vector3());
-    const expected = partWorld.sub(player).multiplyScalar(map.hologramScale * map.hologramZoom)
+    const expected = partWorld.sub(player).multiplyScalar(map.hologramScale * map.currentHologramZoom)
         .add(map.hologram.getWorldPosition(new THREE.Vector3()));
     assert(marker.getWorldPosition(new THREE.Vector3()).distanceTo(expected) < 1e-8);
     const forward = new THREE.Vector3(0, 0, -1).transformDirection(marker.matrixWorld);
