@@ -17,13 +17,11 @@
 		#main_canvas_holder { position: fixed; inset: 0; }
 		#info {
 			background: transparent;
-			backdrop-filter: blur(12px);
-			-webkit-backdrop-filter: blur(12px);
 			padding: 4px 8px;
 			position: fixed;
 			top: 0;
 			left: 0;
-			z-index: 15;
+			z-index: 21; /* Keep the popup above the self panel (20). */
 			pointer-events: auto;
 			display: flex;
 			align-items: center;
@@ -31,6 +29,16 @@
 			gap: 0 8px;
 			max-width: 100%;
 			color: white;
+		}
+		/* Keep the header blur separate so it doesn't limit the popup's backdrop. */
+		#info::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			pointer-events: none;
+			backdrop-filter: blur(12px);
+			-webkit-backdrop-filter: blur(12px);
 		}
 		.main-title { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 		#main-menu-toggle {
@@ -55,7 +63,7 @@
 			max-height: calc(100dvh - 110px);
 			overflow-y: auto;
 			padding: 6px;
-			background: rgba(20, 23, 28, 0.45);
+			background: transparent;
 			backdrop-filter: blur(12px);
 			-webkit-backdrop-filter: blur(12px);
 			border: 1px solid #60656d;
@@ -134,11 +142,13 @@
 				<span>Temple World</span>
 			</div>
 			<nav id="main-menu" aria-label="Main menu" hidden>
-				<button type="button" data-main-action="recenter">recenter...</button>
+				<button type="button" data-main-action="continue">continue</button>
 				<button type="button" data-main-action="self">self...</button>
-				<hr>
+				<button type="button" data-main-action="recenter">recenter...</button>
 				<button type="button" data-main-action="reset">reset...</button>
-				<a href="about.html" target="_blank" rel="noopener noreferrer" aria-label="about (opens in a new tab)">about ↗</a>
+				<hr>
+				<button type="button" data-main-action="fullscreen">enter fullscreen</button>
+				<a href="about.html" target="_blank" rel="noopener noreferrer" aria-label="read about (opens in a new tab)">read about ↗</a>
 			</nav>
 			<div class="input-prompts">
 				<span id="controls-input-status"></span>
@@ -183,23 +193,92 @@
 		<script>
 			const mainMenuToggle = document.getElementById('main-menu-toggle');
 			const mainMenu = document.getElementById('main-menu');
+			function updateFullscreenLabel() {
+				mainMenu.querySelector('[data-main-action="fullscreen"]').textContent =
+					(document.fullscreenElement || document.webkitFullscreenElement) ? 'exit fullscreen' : 'enter fullscreen';
+			}
+			let wasFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+			let usingTouch = window.matchMedia('(pointer: coarse)').matches;
+			document.addEventListener('pointerdown', event => {
+				usingTouch = event.pointerType === 'touch';
+			}, true);
+			function onFullscreenChanged() {
+				const fullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+				updateFullscreenLabel();
+				if (fullscreen && !wasFullscreen && !usingTouch) window.continueMouseControls?.();
+				wasFullscreen = fullscreen;
+			}
+			document.addEventListener('fullscreenchange', onFullscreenChanged);
+			document.addEventListener('webkitfullscreenchange', onFullscreenChanged);
+			let menuCursor = null;
+			let menuAtCursor = false;
+			// Pointer lock restores the cursor to its last unlocked screen position.
+			document.addEventListener('mousemove', event => {
+				if (!document.pointerLockElement) menuCursor = {x: event.clientX, y: event.clientY};
+			});
+			function positionMenuAtCursor() {
+				if (!menuCursor) return;
+				const bounds = mainMenu.getBoundingClientRect();
+				const parent = mainMenu.offsetParent.getBoundingClientRect();
+				const x = Math.max(8, Math.min(menuCursor.x, window.innerWidth - bounds.width - 8));
+				const y = Math.max(8, Math.min(menuCursor.y, window.innerHeight - bounds.height - 8));
+				mainMenu.style.left = `${x - parent.left}px`;
+				mainMenu.style.top = `${y - parent.top}px`;
+			}
 			function setMainMenuOpen(open) {
+				updateFullscreenLabel();
+				menuAtCursor = false;
+				mainMenu.style.left = '';
+				mainMenu.style.top = '';
 				mainMenu.hidden = !open;
 				mainMenuToggle.setAttribute('aria-expanded', String(open));
 			}
 			mainMenuToggle.addEventListener('click', () => setMainMenuOpen(mainMenu.hidden));
-			mainMenu.addEventListener('click', event => {
+			let wasMouseCaptured = document.pointerLockElement === document.getElementById('main_canvas');
+			document.addEventListener('pointerlockchange', () => {
+				const captured = document.pointerLockElement === document.getElementById('main_canvas');
+				if (captured) {
+					setMainMenuOpen(false);
+				} else if (wasMouseCaptured && !window.isRightClickReleasePending?.()) {
+					setMainMenuOpen(true);
+					menuAtCursor = true;
+					positionMenuAtCursor();
+				}
+				wasMouseCaptured = captured;
+			});
+			window.addEventListener('resize', () => {
+				if (menuAtCursor && !mainMenu.hidden) positionMenuAtCursor();
+			});
+			mainMenu.addEventListener('click', async event => {
 				const action = event.target.closest('[data-main-action]');
 				if (!action) return;
 				setMainMenuOpen(false);
 				if (event.detail === 0) mainMenuToggle.focus();
 				else action.blur();
-				if (action.dataset.mainAction === 'recenter') {
+				if (action.dataset.mainAction === 'continue') {
+					window.continueMouseControls?.();
+				} else if (action.dataset.mainAction === 'recenter') {
 					if (window.confirm('Recenter avatar?\nWorld stays.')) window.recenterPlayer?.();
 				} else if (action.dataset.mainAction === 'reset') {
 					if (window.confirm('Reset whole experience, avatar and world state.')) window.location.reload();
 				} else if (action.dataset.mainAction === 'self') {
 					window.toggleDevMenu?.();
+				} else if (action.dataset.mainAction === 'fullscreen') {
+					const root = document.documentElement;
+					const active = document.fullscreenElement || document.webkitFullscreenElement;
+					const target = active ? document : root;
+					const toggle = active
+						? document.exitFullscreen || document.webkitExitFullscreen
+						: root.requestFullscreen || root.webkitRequestFullscreen;
+					if (!toggle) {
+						window.alert('Fullscreen is not supported by this browser.');
+						return;
+					}
+					try {
+						await toggle.call(target);
+					} catch (_) {
+						window.alert('Unable to change fullscreen mode.');
+					}
 				}
 			});
 			document.addEventListener('pointerdown', event => {
@@ -446,6 +525,10 @@
                     templeWorldInst.time.requestUpdate();
                     return true;
                 }, () => templeWorldInst.time.requestMouseMoveUpdate());
+				window.continueMouseControls = () => {
+					if (!webControl.isMouseCaptured && !webControl.mouseCapturePending) webControl.toggleMouseCapture();
+				};
+				window.isRightClickReleasePending = () => webControl.isRightClickReleasePending;
 
 			}
 

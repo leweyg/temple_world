@@ -178,6 +178,13 @@ var ControlFromWeb = /** @class */ (function () {
         this.updateInputStatus();
         this.domElement.addEventListener('touchstart', function (ev) { return ev.preventDefault(); });
     }
+    Object.defineProperty(ControlFromWeb.prototype, "isRightClickReleasePending", {
+        get: function () {
+            return this.rightClickExitPending;
+        },
+        enumerable: false,
+        configurable: true
+    });
     Object.defineProperty(ControlFromWeb.prototype, "isMouseCaptured", {
         get: function () {
             return document.pointerLockElement === this.domElement;

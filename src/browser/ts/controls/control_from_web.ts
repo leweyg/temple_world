@@ -24,6 +24,10 @@ class ControlFromWeb {
     rightClickExitCount = 0;
     private rightClickExitPending = false;
 
+    get isRightClickReleasePending(): boolean {
+        return this.rightClickExitPending;
+    }
+
     get isMouseCaptured():boolean {
         return document.pointerLockElement === this.domElement;
     }
