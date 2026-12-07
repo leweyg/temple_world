@@ -17,7 +17,7 @@ var TempleAvatarView = /** @class */ (function () {
         return this.centerField;
     };
     TempleAvatarView.prototype.postCameraMoved = function () {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t;
         var world = this.avatar.world;
         (_b = (_a = world.space) === null || _a === void 0 ? void 0 : _a.terrainMap) === null || _b === void 0 ? void 0 : _b.updateHologram(this.cameraThree, this.avatar.scene.getWorldPosition(new THREE.Vector3()), (_d = (_c = world.space.temple) === null || _c === void 0 ? void 0 : _c.lines) !== null && _d !== void 0 ? _d : null, world.time);
         (_f = (_e = world.space) === null || _e === void 0 ? void 0 : _e.terrainMap) === null || _f === void 0 ? void 0 : _f.updateAvatarHologram(this.avatar.body.primary);
@@ -48,7 +48,8 @@ var TempleAvatarView = /** @class */ (function () {
         // Hover follows the latest ray hit even outside aim mode. Synchronize
         // every hit-test because dropping/aim controls can also change focus.
         this.avatar.focus.ensureCentered(hitField);
-        (_s = (_r = this.avatar.controls) === null || _r === void 0 ? void 0 : _r.overlay) === null || _s === void 0 ? void 0 : _s.updateMapHint(this.avatar);
+        (_r = this.avatar.reticle) === null || _r === void 0 ? void 0 : _r.updateHoverOutline();
+        (_t = (_s = this.avatar.controls) === null || _s === void 0 ? void 0 : _s.overlay) === null || _t === void 0 ? void 0 : _t.updateMapHint(this.avatar);
     };
     return TempleAvatarView;
 }());
