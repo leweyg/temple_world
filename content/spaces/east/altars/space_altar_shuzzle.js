@@ -195,10 +195,8 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
     Object.defineProperty(SpaceAltarShuzzleInstance.prototype, "isSolved", {
         get: function () {
             var _this = this;
-            if (!this.goalCells.size || this.occupiedCells.size !== this.goalCells.size)
-                return false;
-            var voxelCount = this.blocks.reduce(function (count, block) { return count + block.voxelCenters.length; }, 0);
-            if (voxelCount !== this.occupiedCells.size)
+            // Extra piece voxels may lie outside the goal; every goal cell must be filled.
+            if (!this.goalCells.size)
                 return false;
             return Array.from(this.goalCells).every(function (key) { return _this.occupiedCells.has(key); });
         },

@@ -71,7 +71,7 @@ assert.equal(registry.activated.size, 2);
 assert(registry.activated.has('blocks'));
 assert.equal(registry.lines.geometry.attributes.position.count, 4);
 const started = registry.activated.get('blocks').started;
-puzzle.goalCells.delete([...puzzle.goalCells][0]);
+puzzle.goalCells.add('999,999,999');
 puzzle.updateOccupancy();
 step(104.5);
 puzzle.goalCells = new Set(puzzle.occupiedCells.keys());

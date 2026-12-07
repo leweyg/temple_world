@@ -414,24 +414,26 @@ assert(pickContacts.intersects.length > 0);
 assert(pickContacts.intersects.every(hit => hit.object === pickMesh), 'debug collision list contains only the solid mesh');
 console.log('PASS: reticle and direction lines do not intercept focus or appear in collision hits');
 
-// Solved means exact goal coverage, with no missing, extra or overlapping voxels.
+// Solved means all unique goal cells are occupied; extra cells do not prevent completion.
 const solvedCheck = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
 assert.equal(solvedCheck.isSolved, false);
 assert.equal(solvedCheck.scene.getObjectByName('ShuzzleGoal').material.color.getHex(), 0xffaa33);
 solvedCheck.occupiedCells = new Map([...solvedCheck.goalCells].map(key => [key, new THREE.Vector3()]));
 assert.equal(solvedCheck.isSolved, true);
+solvedCheck.occupiedCells.set('998,0,0', new THREE.Vector3());
+assert.equal(solvedCheck.isSolved, true, 'extra piece voxels outside the goal are allowed');
 const firstGoal = [...solvedCheck.goalCells][0];
 solvedCheck.occupiedCells.delete(firstGoal);
 solvedCheck.occupiedCells.set('999,0,0', new THREE.Vector3());
-assert.equal(solvedCheck.isSolved, false, 'equal cell count outside goal is not solved');
-console.log('PASS: exact goal coverage and orange goal outline');
+assert.equal(solvedCheck.isSolved, false, 'extra cells cannot substitute for a missing goal cell');
+console.log('PASS: complete goal coverage with extra voxels allowed and orange goal outline');
 
 const colorCheck = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
 colorCheck.goalCells = new Set(colorCheck.occupiedCells.keys());
 colorCheck.updateOccupancy();
 assert(colorCheck.isSolved);
 for (const piece of colorCheck.blocks) assert.equal(piece.matDefault.color.getHex(), 0xe2942c);
-colorCheck.goalCells.delete([...colorCheck.goalCells][0]);
+colorCheck.goalCells.add('999,999,999');
 colorCheck.updateOccupancy();
 for (const piece of colorCheck.blocks) {
     assert.equal(piece.matDefault.color.getHex(), 0xc47d24);
@@ -469,7 +471,7 @@ for (const piece of celebration.blocks) {
 }
 assert(completingBlock.matDefault.emissiveIntensity > 0, 'centered changes preserve solved glow');
 assert.equal(solveEvents, 1, 'remaining solved does not keep extending animation time');
-celebration.goalCells.delete([...celebration.goalCells][0]);
+celebration.goalCells.add('999,999,999');
 celebration.updateOccupancy();
 for (const piece of celebration.blocks) {
     assert.equal(piece.matDefault.color.getHex(), 0xc47d24);

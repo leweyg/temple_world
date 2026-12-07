@@ -219,9 +219,8 @@ class SpaceAltarShuzzleInstance {
     }
 
     get isSolved(): boolean {
-        if (!this.goalCells.size || this.occupiedCells.size !== this.goalCells.size) return false;
-        const voxelCount = this.blocks.reduce((count, block) => count + block.voxelCenters.length, 0);
-        if (voxelCount !== this.occupiedCells.size) return false;
+        // Extra piece voxels may lie outside the goal; every goal cell must be filled.
+        if (!this.goalCells.size) return false;
         return Array.from(this.goalCells).every(key => this.occupiedCells.has(key));
     }
 
