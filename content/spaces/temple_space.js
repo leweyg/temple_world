@@ -7,6 +7,7 @@ import { ResourceTree } from '../code/resource_tree.js';
 import { SpaceTrainingBoxes } from './space_training_boxes.js';
 import { SpaceTrainingCandle } from './space_training_candle.js';
 import { SpaceEastAltar0 } from './east/altars/space_east_altar_0.js';
+import { SpaceEastAltar3 } from './east/altars/space_east_altar_3.js';
 import { CompletionBeacons } from '../effects/completion_beacons.js';
 var TempleSpace = /** @class */ (function () {
     function TempleSpace(world) {
@@ -14,6 +15,7 @@ var TempleSpace = /** @class */ (function () {
         this.terrainMap = null;
         this.temple = null;
         this.eastAltar = null;
+        this.eastAltar3 = null;
         this.trainingBoxes = null;
         this.pyramidCandle = null;
         this.offeringCompleted = false;
@@ -73,6 +75,14 @@ var TempleSpace = /** @class */ (function () {
                     _this_1.eastAltar = null;
             });
         }, true);
+        this.registerLevelByCallback('SpaceEastAltar3', function (k) {
+            var altar = new SpaceEastAltar3(k, _this_1.resources, function (shuzzle) { return _this_1.onShuzzleSolved(shuzzle, 'east_altar_3'); });
+            _this_1.eastAltar3 = altar;
+            k.addEventListener('removed', function () {
+                if (_this_1.eastAltar3 === altar)
+                    _this_1.eastAltar3 = null;
+            });
+        }, true);
         this.ensureLevel("Floor");
         this.ensureLevel("TrainingBoxes");
         this.ensureLevel("Map");
@@ -116,11 +126,12 @@ var TempleSpace = /** @class */ (function () {
         return this.temple ? new THREE.Box3().setFromObject(this.temple.lines)
             .getSize(new THREE.Vector3()).y : 22;
     };
-    TempleSpace.prototype.onShuzzleSolved = function (shuzzle) {
+    TempleSpace.prototype.onShuzzleSolved = function (shuzzle, beaconId) {
+        if (beaconId === void 0) { beaconId = 'blocks'; }
         var goal = shuzzle.scene.getObjectByName('ShuzzleGoal');
         if (goal) {
             var origin_2 = new THREE.Box3().setFromObject(goal).getCenter(new THREE.Vector3());
-            this.completionBeacons.activate('blocks', origin_2, this.completionBeaconHeight());
+            this.completionBeacons.activate(beaconId, origin_2, this.completionBeaconHeight());
         }
         this.world.time.requestRealtimeForDuration(3);
     };

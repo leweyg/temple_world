@@ -8,6 +8,7 @@ import { ResourceTree } from '../code/resource_tree.js';
 import { SpaceTrainingBoxes } from './space_training_boxes.js';
 import { SpaceTrainingCandle } from './space_training_candle.js';
 import { SpaceEastAltar0 } from './east/altars/space_east_altar_0.js';
+import { SpaceEastAltar3 } from './east/altars/space_east_altar_3.js';
 import { TempleWorld } from '../temple_world.js';
 import { CompletionBeacons } from '../effects/completion_beacons.js';
 import type { SpaceAltarShuzzleInstance } from './east/altars/space_altar_shuzzle.js';
@@ -22,6 +23,7 @@ class TempleSpace {
     terrainMap: TempleSpaceMapBuilder | null = null;
     temple: TempleSpaceKalaChakra | null = null;
     eastAltar: SpaceEastAltar0 | null = null;
+    eastAltar3: SpaceEastAltar3 | null = null;
     trainingBoxes: SpaceTrainingBoxes | null = null;
     pyramidCandle: SpaceTrainingCandle | null = null;
     offeringCompleted = false;
@@ -83,6 +85,14 @@ class TempleSpace {
                 if (this.eastAltar === altar) this.eastAltar = null;
             });
         }, true);
+        this.registerLevelByCallback('SpaceEastAltar3', k => {
+            const altar = new SpaceEastAltar3(k, this.resources,
+                shuzzle => this.onShuzzleSolved(shuzzle, 'east_altar_3'));
+            this.eastAltar3 = altar;
+            k.addEventListener('removed', () => {
+                if (this.eastAltar3 === altar) this.eastAltar3 = null;
+            });
+        }, true);
         this.ensureLevel("Floor");
         this.ensureLevel("TrainingBoxes");
         this.ensureLevel("Map");
@@ -127,11 +137,11 @@ class TempleSpace {
             .getSize(new THREE.Vector3()).y : 22;
     }
 
-    onShuzzleSolved(shuzzle: SpaceAltarShuzzleInstance) {
+    onShuzzleSolved(shuzzle: SpaceAltarShuzzleInstance, beaconId = 'blocks') {
         const goal = shuzzle.scene.getObjectByName('ShuzzleGoal');
         if (goal) {
             const origin = new THREE.Box3().setFromObject(goal).getCenter(new THREE.Vector3());
-            this.completionBeacons.activate('blocks', origin, this.completionBeaconHeight());
+            this.completionBeacons.activate(beaconId, origin, this.completionBeaconHeight());
         }
         this.world.time.requestRealtimeForDuration(3);
     }
