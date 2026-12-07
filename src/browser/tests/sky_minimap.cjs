@@ -226,6 +226,37 @@ assert(Math.abs(map.floorHologram.rotation.y - rotatedAngle / 2) < 1e-9, 'return
 gameTime.timeVirtualCurrent = 121.5;
 map.updateFloorHologram(templeParent, templeLines, floorLayout, 0.25, false, gameTime);
 assert.equal(map.floorHologram.rotation.y, 0, 'return reaches original orientation exactly');
+// Both displays borrow a single registry source, including later activations.
+const beaconParent = new THREE.Group();
+beaconParent.position.set(3, 2, -4);
+beaconParent.rotation.y = 0.4;
+const beaconSource = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(1, 0, 2), new THREE.Vector3(1, 22, 2)]));
+beaconParent.add(beaconSource);
+map.updateCompletionBeacons(beaconSource);
+assert.equal(map.skyBeacons.geometry, beaconSource.geometry);
+assert.equal(map.floorBeacons.geometry, beaconSource.geometry);
+const sourcePoint = new THREE.Vector3(1, 22, 2);
+const terrainPoint = map.mesh.worldToLocal(beaconSource.localToWorld(sourcePoint.clone()));
+map.hologram.updateWorldMatrix(true, true);
+map.floorHologram.updateWorldMatrix(true, true);
+assert(map.skyBeacons.localToWorld(sourcePoint.clone()).distanceTo(
+    map.hologramMesh.localToWorld(terrainPoint.clone())) < 1e-8);
+assert(map.floorBeacons.localToWorld(sourcePoint.clone()).distanceTo(
+    map.floorTerrain.localToWorld(terrainPoint.clone())) < 1e-8);
+assert.equal(map.skyBeacons.material, map.hologramTempleMaterial, 'sky beacons share map fade and crop');
+assert.equal(map.floorBeacons.material, map.floorLineMaterial, 'floor beacons share map visibility');
+const beaconHits = [];
+map.skyBeacons.raycast(new THREE.Raycaster(), beaconHits);
+map.floorBeacons.raycast(new THREE.Raycaster(), beaconHits);
+assert.equal(beaconHits.length, 0);
+beaconSource.geometry = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(1, 0, 2), new THREE.Vector3(1, 22, 2),
+    new THREE.Vector3(3, 0, 4), new THREE.Vector3(3, 22, 4)]);
+map.updateCompletionBeacons(beaconSource);
+assert.equal(map.skyBeacons.geometry, beaconSource.geometry);
+assert.equal(map.floorBeacons.geometry, beaconSource.geometry);
+console.log('PASS: both mini-maps share activated beacon geometry, transformed positions, map fades and collision exclusions');
 parent.dispatchEvent({type: 'removed'});
 assert.equal(camera.children.length, 0, 'unloading terrain removes minimap');
 assert.equal(map.floorHologram, null, 'unloading terrain removes floor hologram');

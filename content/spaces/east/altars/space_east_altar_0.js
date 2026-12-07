@@ -12,7 +12,7 @@ var SpaceEastAltar0 = /** @class */ (function () {
         this.inner.instanceAsync(sceneParent).then(function (shuzzleResInst) {
             var shuzzle = shuzzleResInst.inst_data;
             _this.shuzzle = shuzzle;
-            shuzzle.onSolved = onSolved;
+            shuzzle.onSolved = function () { return onSolved === null || onSolved === void 0 ? void 0 : onSolved(shuzzle); };
             shuzzle.scene.position.set(-6.0, 0.5, 0);
             shuzzle.scene.rotateOnAxis(new THREE.Vector3(0, 1, 0), -Math.PI / 2);
         });

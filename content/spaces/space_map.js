@@ -18,6 +18,8 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.floorTemple = null;
         this.floorMaterial = null;
         this.floorLineMaterial = null;
+        this.skyBeacons = null;
+        this.floorBeacons = null;
         this.floorRotationDegreesPerSecond = 12;
         this.floorRotationAngle = 0;
         this.floorRotationTime = null;
@@ -178,6 +180,7 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
                 _this.avatarArrowMaterial = null;
                 _this.hologramTemple = null;
                 _this.hologramTempleMaterial = null;
+                _this.skyBeacons = null;
                 _this.hologram = null;
             });
         }
@@ -327,6 +330,7 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
                 (_b = _this.floorMaterial) === null || _b === void 0 ? void 0 : _b.dispose();
                 (_c = _this.floorLineMaterial) === null || _c === void 0 ? void 0 : _c.dispose();
                 _this.floorHologram = null;
+                _this.floorBeacons = null;
             });
         }
         if (this.floorHologram.parent !== temple)
@@ -395,6 +399,37 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         this.hologramTemple.matrix.copy(this.mesh.matrixWorld).invert().multiply(source.matrixWorld);
         this.hologram.updateWorldMatrix(true, true);
         this.hologram.getWorldPosition(this.hologramTempleMaterial.uniforms.cropCenter.value);
+    };
+    TempleSpaceMapBuilder.prototype.updateCompletionBeacons = function (source) {
+        source.updateWorldMatrix(true, false);
+        this.mesh.updateWorldMatrix(true, false);
+        var toTerrain = this.mesh.matrixWorld.clone().invert().multiply(source.matrixWorld);
+        var makeLines = function (name, parent, material) {
+            // Geometry belongs to the completion registry; maps only borrow it.
+            var lines = new THREE.LineSegments(source.geometry, material);
+            lines.name = name;
+            lines.matrixAutoUpdate = false;
+            lines.frustumCulled = false;
+            lines.raycast = function () { };
+            lines.userData.cameraCollision = false;
+            parent.add(lines);
+            return lines;
+        };
+        if (this.hologramMesh && this.hologramTempleMaterial) {
+            if (!this.skyBeacons) {
+                this.skyBeacons = makeLines('Sky completion beacons', this.hologramMesh, this.hologramTempleMaterial);
+                this.skyBeacons.renderOrder = 6;
+            }
+            this.skyBeacons.geometry = source.geometry;
+            this.skyBeacons.matrix.copy(toTerrain);
+        }
+        if (this.floorHologram && this.floorTerrain && this.floorLineMaterial) {
+            if (!this.floorBeacons)
+                this.floorBeacons = makeLines('First floor completion beacons', this.floorHologram, this.floorLineMaterial);
+            this.floorBeacons.geometry = source.geometry;
+            // Reuse terrain-to-display centering, scale and the solved map's rotation.
+            this.floorBeacons.matrix.copy(this.floorTerrain.matrix).multiply(toTerrain);
+        }
     };
     TempleSpaceMapBuilder.prototype.getMiniatureGeometry = function () {
         if (!this.miniatureGeometry) {

@@ -32,6 +32,7 @@ class TempleAvatarView {
         const shuzzleSolved = world.space?.eastAltar?.shuzzle?.isSolved ?? false;
         world.space?.terrainMap?.updateFloorHologram(temple?.scene ?? null, temple?.lines ?? null,
             temple?.firstFloorMapLayout(), shuzzleSolved ? 0.8 : 0.25, shuzzleSolved, world.time);
+        world.space?.terrainMap?.updateCompletionBeacons(world.space.completionBeacons.lines);
         const origin = this.cameraThree.position;
 
         this.forwardWorld.copy(this.forwardLocal);

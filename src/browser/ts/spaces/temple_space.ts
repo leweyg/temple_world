@@ -9,6 +9,8 @@ import { SpaceTrainingBoxes } from './space_training_boxes.js';
 import { SpaceTrainingCandle } from './space_training_candle.js';
 import { SpaceEastAltar0 } from './east/altars/space_east_altar_0.js';
 import { TempleWorld } from '../temple_world.js';
+import { CompletionBeacons } from '../effects/completion_beacons.js';
+import type { SpaceAltarShuzzleInstance } from './east/altars/space_altar_shuzzle.js';
 import { call } from 'three/tsl';
 
 class TempleSpace {
@@ -24,12 +26,15 @@ class TempleSpace {
     pyramidCandle: SpaceTrainingCandle | null = null;
     offeringCompleted = false;
     offeringNearby = false;
+    completionBeacons: CompletionBeacons;
 
     constructor(world:TempleWorld) {
         this.world = world;
         this.scene = new THREE.Group();
         this.scene.name = "TempleSpace";
         world.worldScene.add(this.scene);
+        this.completionBeacons = new CompletionBeacons(this.scene, world.time);
+        this.scene.addEventListener('removed', () => this.completionBeacons.dispose());
 
         this.levels = world.resourceRoot.subResourceSceneClean("ActiveSpaces", this.scene);
         this.resources = this.levels;
@@ -72,7 +77,7 @@ class TempleSpace {
             k.addEventListener('removed', () => this.updateOfferingProximity(null));
         }, true);
         this.registerLevelByCallback("SpaceEastAltar0", k => {
-            const altar = new SpaceEastAltar0(k, this.resources, () => world.time.requestRealtimeForDuration(3));
+            const altar = new SpaceEastAltar0(k, this.resources, shuzzle => this.onShuzzleSolved(shuzzle));
             this.eastAltar = altar;
             k.addEventListener('removed', () => {
                 if (this.eastAltar === altar) this.eastAltar = null;
@@ -108,9 +113,27 @@ class TempleSpace {
 
     onOfferingReleased(offering: SpaceTrainingCandle) {
         if (!offering.isLit || !this.trainingBoxes?.supportsOffering(offering.sceneRoot)) return;
+        if (!this.offeringCompleted) {
+            const origin = this.trainingBoxes.offeringTargetWorld();
+            if (origin) this.completionBeacons.activate('candle', origin, this.completionBeaconHeight());
+        }
         this.offeringCompleted = true;
         this.updateOfferingProximity(offering);
         if (this.pyramidCandle && !this.pyramidCandle.isLit) this.pyramidCandle.setLit(true);
+    }
+
+    private completionBeaconHeight() {
+        return this.temple ? new THREE.Box3().setFromObject(this.temple.lines)
+            .getSize(new THREE.Vector3()).y : 22;
+    }
+
+    onShuzzleSolved(shuzzle: SpaceAltarShuzzleInstance) {
+        const goal = shuzzle.scene.getObjectByName('ShuzzleGoal');
+        if (goal) {
+            const origin = new THREE.Box3().setFromObject(goal).getCenter(new THREE.Vector3());
+            this.completionBeacons.activate('blocks', origin, this.completionBeaconHeight());
+        }
+        this.world.time.requestRealtimeForDuration(3);
     }
 
     testLevelLeaving() {
