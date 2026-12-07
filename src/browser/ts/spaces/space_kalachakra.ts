@@ -9,6 +9,7 @@ class HolographicScreenField extends TempleFieldBase {
         super(screen.name, parent, new ResourceType());
         parent.resourceAddChild(this);
         this.is_focusable = true;
+        this.displayName = 'hold';
         const data = new ResourceData(this.resource_type, {mesh: screen}, this);
         const instance = ResourceInstance.fromObject3D(screen, data);
         this.state_loaded_latest = data;

@@ -33,6 +33,7 @@ var HolographicScreenField = /** @class */ (function (_super) {
         _this.isOrbitAnchor = true;
         parent.resourceAddChild(_this);
         _this.is_focusable = true;
+        _this.displayName = 'hold';
         var data = new ResourceData(_this.resource_type, { mesh: screen }, _this);
         var instance = ResourceInstance.fromObject3D(screen, data);
         _this.state_loaded_latest = data;

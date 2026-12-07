@@ -12,6 +12,7 @@ class SpaceAltarShuzzleInstance {
     // Goal membership is separate from solid-block occupancy.
     goalCells = new Set<string>();
     occupancyLines: THREE.LineSegments;
+    matchedVoxelLines: THREE.Mesh;
     gridBounds: THREE.Box3;
     private goalOutlineColor = new THREE.Color(0x33dd66);
     private occupiedOutlineColor = new THREE.Color(0xffaa33);
@@ -49,6 +50,49 @@ class SpaceAltarShuzzleInstance {
         // An overlay must not intercept block picking.
         this.occupancyLines.raycast = () => {};
         this.scene.add(this.occupancyLines);
+
+        // Screen-space quads keep matched edges two pixels wide on WebGL,
+        // where LineBasicMaterial.linewidth is generally limited to one pixel.
+        const matchedMaterial = new THREE.ShaderMaterial({
+            uniforms: {viewport: {value: new THREE.Vector2(1, 1)},
+                color: {value: this.goalOutlineColor}, opacity: {value: 0.8}},
+            vertexShader: `
+                uniform vec2 viewport;
+                attribute vec3 other;
+                attribute float side;
+                void main() {
+                    vec4 start = modelViewMatrix * vec4(position, 1.0);
+                    vec4 end = modelViewMatrix * vec4(other, 1.0);
+                    // Clip to the camera near plane before the perspective divide.
+                    float nearZ = projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.0);
+                    if (start.z > -nearZ && end.z <= -nearZ)
+                        start = mix(start, end, (-nearZ - start.z) / (end.z - start.z));
+                    vec4 p = projectionMatrix * start;
+                    vec4 q = projectionMatrix * end;
+                    vec2 direction = (q.xy / q.w - p.xy / p.w) * viewport;
+                    vec2 normal = vec2(-direction.y, direction.x) / max(length(direction), 0.0001);
+                    p.xy += normal * side * 2.0 / viewport * p.w;
+                    gl_Position = p;
+                }`,
+            fragmentShader: `
+                uniform vec3 color;
+                uniform float opacity;
+                void main() {
+                    gl_FragColor = vec4(color, opacity);
+                    #include <tonemapping_fragment>
+                    #include <colorspace_fragment>
+                }`,
+            transparent: true, depthTest: true, depthWrite: false, side: THREE.DoubleSide,
+        });
+        this.matchedVoxelLines = new THREE.Mesh(new THREE.BufferGeometry(), matchedMaterial);
+        this.matchedVoxelLines.name = 'ShuzzleMatchedVoxelThickness';
+        this.matchedVoxelLines.renderOrder = 2;
+        this.matchedVoxelLines.frustumCulled = false;
+        this.matchedVoxelLines.raycast = () => {};
+        this.matchedVoxelLines.onBeforeRender = renderer => {
+            renderer.getDrawingBufferSize(matchedMaterial.uniforms.viewport.value);
+        };
+        this.scene.add(this.matchedVoxelLines);
 
         const goalData = resData.Board.Goal;
         const goal = this.sceneFromMesh(goalData.Mesh);
@@ -195,9 +239,12 @@ class SpaceAltarShuzzleInstance {
         const positions = new Float32Array(outlinedCells.size * this.voxelEdges.count * 3);
         const colors = new Float32Array(positions.length);
         let offset = 0;
+        const unmatchedIndices: number[] = [];
+        const matchedPositions: number[] = [], matchedOther: number[] = [], matchedSides: number[] = [];
         outlinedCells.forEach((cell, key) => {
             const color = this.goalCells.has(key) ? this.goalOutlineColor : this.occupiedOutlineColor;
             for (let i = 0; i < this.voxelEdges.count; i++) {
+                if (!this.goalCells.has(key)) unmatchedIndices.push(offset / 3);
                 colors[offset] = color.r;
                 colors[offset + 1] = color.g;
                 colors[offset + 2] = color.b;
@@ -205,14 +252,34 @@ class SpaceAltarShuzzleInstance {
                 positions[offset++] = cell.y + this.voxelEdges.getY(i);
                 positions[offset++] = cell.z + this.voxelEdges.getZ(i);
             }
+            if (this.goalCells.has(key)) {
+                for (let i = 0; i < this.voxelEdges.count; i += 2) {
+                    // Two triangles per edge. Reversing endpoint reverses its normal.
+                    for (const [endpoint, side] of [[0, -1], [0, 1], [1, -1], [0, -1], [1, -1], [1, 1]]) {
+                        const a = i + endpoint, b = i + 1 - endpoint;
+                        matchedPositions.push(cell.x + this.voxelEdges.getX(a), cell.y + this.voxelEdges.getY(a), cell.z + this.voxelEdges.getZ(a));
+                        matchedOther.push(cell.x + this.voxelEdges.getX(b), cell.y + this.voxelEdges.getY(b), cell.z + this.voxelEdges.getZ(b));
+                        matchedSides.push(side);
+                    }
+                }
+            }
         });
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        // Matched edges are rendered only by the wider overlay, avoiding alpha overdraw.
+        geometry.setIndex(unmatchedIndices);
         geometry.computeBoundingSphere();
         this.occupancyLines.geometry.dispose();
         this.occupancyLines.geometry = geometry;
         this.occupancyLines.visible = outlinedCells.size > 0;
+        const matchedGeometry = new THREE.BufferGeometry();
+        matchedGeometry.setAttribute('position', new THREE.Float32BufferAttribute(matchedPositions, 3));
+        matchedGeometry.setAttribute('other', new THREE.Float32BufferAttribute(matchedOther, 3));
+        matchedGeometry.setAttribute('side', new THREE.Float32BufferAttribute(matchedSides, 1));
+        this.matchedVoxelLines.geometry.dispose();
+        this.matchedVoxelLines.geometry = matchedGeometry;
+        this.matchedVoxelLines.visible = matchedSides.length > 0;
     }
 
     sceneFromMesh(data:any) {

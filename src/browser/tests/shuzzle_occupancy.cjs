@@ -149,7 +149,15 @@ function outlineColors() {
 }
 assert.deepEqual(outlineColors(), [0x33dd66, 0xffaa33, 0x33dd66],
     'each occupied cell is colored by its own goal membership');
+assert.equal(puzzle.matchedVoxelLines.geometry.attributes.position.count, 2 * 12 * 6,
+    'each matched voxel has twelve thick edges made of two triangles');
+assert.equal(puzzle.occupancyLines.geometry.index.count, 24,
+    'only unmatched orange edges use the original one-pixel lines');
+const matchedHits = [];
+puzzle.matchedVoxelLines.raycast(new THREE.Raycaster(), matchedHits);
+assert.equal(matchedHits.length, 0, 'thicker matched outlines do not intercept picking');
 heldBlock.setPosition(new THREE.Vector3(8, 0, 0));
+assert.equal(puzzle.matchedVoxelLines.visible, false, 'no green overlay outside the goal');
 assert.deepEqual(outlineColors(), [0xffaa33, 0xffaa33, 0xffaa33],
     'moving out of the goal restores orange');
 assert(!puzzle.occupiedCells.has('0,0,0'), 'empty goal cells are not occupied');
@@ -390,6 +398,8 @@ for (const file of ['avatar/temple_avatar_reticle', 'spaces/space_directions']) 
 context.pickScene = new THREE.Scene();
 context.pickCamera = new THREE.PerspectiveCamera();
 context.pickScene.add(context.pickCamera);
+context.document.createElement = () => ({style: {}});
+context.document.body = {appendChild() {}};
 vm.runInContext('new TempleAvatarReticle(testAvatar, pickCamera); new TempleSpaceDirectionsBuilder(pickScene);', context);
 const pickMesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
 pickMesh.name = 'block_0';

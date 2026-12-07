@@ -104,6 +104,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
         super(options.name ?? 'SpaceTrainingCandle', resourceParent, new TrainingCandleType());
         resourceParent.resourceAddChild(this);
         this.is_focusable = options.movable !== false;
+        this.displayName = 'candle';
         this.isLit = options.lit ?? true;
         this.brightness = THREE.MathUtils.clamp(options.brightness ?? 1, 0, 1);
         this.updateFlameOpacity();

@@ -34,6 +34,8 @@ class TempleAvatarFocus {
     }
 
     ensureFocus(newHeld:TempleFieldBase|null, newCentered:TempleFieldBase|null) {
+        // Hover-only fields may be inspected, but never enter the held/movement path.
+        if (newHeld?.is_holdable === false) newHeld = null;
         if ((this.held == newHeld) && (this.centered == newCentered)) {
             return;
         }

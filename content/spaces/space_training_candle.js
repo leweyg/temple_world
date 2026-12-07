@@ -116,6 +116,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.geometries = [];
         resourceParent.resourceAddChild(_this);
         _this.is_focusable = options.movable !== false;
+        _this.displayName = 'candle';
         _this.isLit = (_b = options.lit) !== null && _b !== void 0 ? _b : true;
         _this.brightness = THREE.MathUtils.clamp((_c = options.brightness) !== null && _c !== void 0 ? _c : 1, 0, 1);
         _this.updateFlameOpacity();

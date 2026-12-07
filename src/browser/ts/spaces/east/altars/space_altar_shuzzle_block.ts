@@ -77,6 +77,7 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         super("shuzzleblock_" + blockName, resourceParent, shuzzleBlockType);
         
         this.is_focusable = true;
+        this.displayName = 'block';
         this.resourceParent.resourceAddChild(this);
 
         // Share both texture maps across orange, hover-green and held-blue states.

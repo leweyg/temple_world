@@ -78,6 +78,7 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         _this.visualSnapRootQuat = new THREE.Quaternion();
         _this.visualSnapZeroPos = new THREE.Vector3();
         _this.is_focusable = true;
+        _this.displayName = 'block';
         _this.resourceParent.resourceAddChild(_this);
         // Share both texture maps across orange, hover-green and held-blue states.
         SpaceAltarShuzzleBlock.loadTileTextures();

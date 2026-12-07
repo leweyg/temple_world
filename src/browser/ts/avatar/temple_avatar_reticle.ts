@@ -6,7 +6,12 @@ class TempleAvatarReticle {
     cameraZBack = -1.5;
     radius = 0.01;
     lines : THREE.Line;
-    hoverOutline: THREE.LineLoop;
+    hoverOutline: THREE.LineSegments;
+    hoverLabel: HTMLDivElement;
+    hoverAnimationDuration = 0.24;
+    hoverAnimationPadding = 12; // CSS pixels beyond the final bounds.
+    private hoverObject: THREE.Object3D | null = null;
+    private hoverStarted = 0;
 
     constructor(public avatar : TempleAvatar, private cameraThree : THREE.Camera) {
         //this.avatar = avatar;
@@ -34,23 +39,37 @@ class TempleAvatarReticle {
         this.scene.position.set(0,0,this.cameraZBack);
 
         const outlineMaterial = material.clone();
+        outlineMaterial.color.setHex(0xffffff);
         outlineMaterial.depthTest = false;
         outlineMaterial.depthWrite = false;
         const outlineGeometry = new THREE.BufferGeometry();
-        outlineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
-        this.hoverOutline = new THREE.LineLoop(outlineGeometry, outlineMaterial);
+        outlineGeometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(24), 3));
+        this.hoverOutline = new THREE.LineSegments(outlineGeometry, outlineMaterial);
         this.hoverOutline.name = 'Hovered object bounds';
         this.hoverOutline.visible = false;
         this.hoverOutline.frustumCulled = false;
         this.hoverOutline.renderOrder = 1000;
         this.hoverOutline.raycast = () => {};
         this.scene.add(this.hoverOutline);
+        this.hoverLabel = document.createElement('div');
+        this.hoverLabel.style.cssText = 'position:fixed;display:none;pointer-events:none;z-index:11;color:white;'
+            + 'font:13px monospace;line-height:18px;white-space:nowrap;text-shadow:0 1px 3px #000;'
+            + 'transform:translateX(-100%);';
+        document.body.appendChild(this.hoverLabel);
     }
 
     updateHoverOutline() {
         this.hoverOutline.visible = false;
-        if (this.avatar.focus.held) return;
-        const object = this.avatar.focus.centered?.latestInstance()?.asObject3D();
+        this.hoverLabel.style.display = 'none';
+        const field = this.avatar.focus.held ? null : this.avatar.focus.centered;
+        const object = field?.latestInstance()?.asObject3D() ?? null;
+        const time = this.avatar.world.time;
+        if (object !== this.hoverObject) {
+            this.hoverObject = object;
+            this.hoverStarted = time.timeVirtualCurrent;
+            // Keep frames alive only for entry; settled hover returns to normal idle behavior.
+            if (object) time.requestRealtimeForDuration(this.hoverAnimationDuration);
+        }
         if (!object) return;
         for (let ancestor: THREE.Object3D | null = object; ancestor; ancestor = ancestor.parent) {
             if (!ancestor.visible) return;
@@ -101,18 +120,34 @@ class TempleAvatarReticle {
             }
         });
         if (!inFront || bounds.isEmpty()) return;
-        const left = Math.max(-1, bounds.min.x), right = Math.min(1, bounds.max.x);
-        const bottom = Math.max(-1, bounds.min.y), top = Math.min(1, bounds.max.y);
+        const width = window.innerWidth, height = window.innerHeight;
+        const progress = THREE.MathUtils.clamp((time.timeVirtualCurrent - this.hoverStarted) / this.hoverAnimationDuration, 0, 1);
+        const padding = this.hoverAnimationPadding * Math.pow(1 - progress, 3);
+        const left = Math.max(-1, bounds.min.x - padding * 2 / width);
+        const right = Math.min(1, bounds.max.x + padding * 2 / width);
+        const bottom = Math.max(-1, bounds.min.y - padding * 2 / height);
+        const top = Math.min(1, bounds.max.y + padding * 2 / height);
         if (left >= right || bottom >= top) return;
         // Map the screen rectangle onto the same camera-facing plane as the cursor.
         const depth = new THREE.Vector3(0, 0, this.cameraZBack).applyMatrix4(projection).z;
         const positions = this.hoverOutline.geometry.getAttribute('position') as THREE.BufferAttribute;
-        [[left, bottom], [right, bottom], [right, top], [left, top]].forEach(([x, y], index) => {
+        const armX = Math.min(14 * 2 / width, (right - left) / 4);
+        const armY = Math.min(14 * 2 / height, (top - bottom) / 4);
+        [[left, top - armY], [left, top], [left, top], [left + armX, top],
+            [right - armX, bottom], [right, bottom], [right, bottom], [right, bottom + armY]]
+            .forEach(([x, y], index) => {
             point.set(x, y, depth).applyMatrix4(this.cameraThree.projectionMatrixInverse);
             positions.setXYZ(index, point.x, point.y, point.z - this.cameraZBack);
         });
         positions.needsUpdate = true;
         this.hoverOutline.visible = true;
+        if (field?.displayName) {
+            this.hoverLabel.textContent = field.displayName;
+            this.hoverLabel.style.display = 'block';
+            this.hoverLabel.style.left = `${Math.max(this.hoverLabel.offsetWidth + 8,
+                Math.min((right + 1) * width / 2, width - 8))}px`;
+            this.hoverLabel.style.top = `${Math.min(height - 26, (1 - bottom) * height / 2 + 5)}px`;
+        }
     }
 
     addDirectionLines(points : Array<THREE.Vector3>, radius = 1.0) {
