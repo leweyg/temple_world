@@ -162,7 +162,7 @@ class TempleSpace {
                 const distance = (Math.abs(approach.x) * size.x + Math.abs(approach.z) * size.z) / 2 + 3;
                 const arrival = center.clone().addScaledVector(approach, distance);
                 arrival.y = Math.max(0, bounds.min.y);
-                this.world.teleportAvatar(arrival, center);
+                this.world.teleportAvatar(arrival);
             }});
         }
         return destinations;

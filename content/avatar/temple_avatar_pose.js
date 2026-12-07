@@ -116,6 +116,27 @@ var TempleAvatarPose = /** @class */ (function () {
         this.collisionDistance = { value: 1, velocity: 0 };
         this.collisionFraming = { value: 0, velocity: 0 };
     };
+    TempleAvatarPose.prototype.teleportTo = function (position) {
+        var worldScene = this.avatar.world.worldScene;
+        var delta = worldScene.localToWorld(position.clone())
+            .sub(worldScene.localToWorld(this.bodyPos.clone()));
+        var camera = this.avatar.view.cameraThree;
+        var eye = camera.getWorldPosition(new THREE.Vector3()).add(delta);
+        this.bodyPos.copy(position);
+        this.avatar.scene.position.copy(position);
+        camera.position.copy(camera.parent ? camera.parent.worldToLocal(eye) : eye);
+        // Translation must not recalibrate viewOffset or head framing from the
+        // temporary short orbit used while looking up at the map.
+        this.viewFovScale = 1;
+        this.cameraClampMode = null;
+        this.previousCameraOffset = null;
+        this.cameraClampOffset.set(0, 0, 0);
+        this.collisionDistance = { value: 1, velocity: 0 };
+        this.collisionFraming = { value: 0, velocity: 0 };
+        this.orbitAnchor = null;
+        this.orbitCameraPosition = null;
+        this.orbitBodyPosition = null;
+    };
     TempleAvatarPose.prototype.applyToAvatarAll = function (time) {
         this.applyToBody(time);
         this.applyToControlSpace(time);

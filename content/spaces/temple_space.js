@@ -151,7 +151,7 @@ var TempleSpace = /** @class */ (function () {
                     var distance = (Math.abs(approach.x) * size.x + Math.abs(approach.z) * size.z) / 2 + 3;
                     var arrival = center.clone().addScaledVector(approach, distance);
                     arrival.y = Math.max(0, bounds.min.y);
-                    _this_1.world.teleportAvatar(arrival, center);
+                    _this_1.world.teleportAvatar(arrival);
                 } });
         };
         for (var _i = 0, _a = [
