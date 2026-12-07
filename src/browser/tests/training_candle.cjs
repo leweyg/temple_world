@@ -218,6 +218,21 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     assert(combinedSection.includes('Held / Centered object'));
     assert.equal((combinedSection.match(/>off<\/button>/g) || []).length, 1);
     world.avatar.view.latestCenterField = () => null;
+    const unnamedHit = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    const hitParent = new THREE.Group();
+    hitParent.name = 'Test <terrain>';
+    hitParent.add(unnamedHit);
+    unnamedHit.userData.collisionDescription = 'Flat ground collision proxy';
+    world.avatar.view.targetContact = {hit_now: true, hit_pos: new THREE.Vector3(1, 0, 2),
+        intersects: [{object: unnamedHit, point: new THREE.Vector3(1, 0, 2), distance: 3}]};
+    const collisionSection = texter.generateFocusHTML().split('data-copy-section="collisions"')[1];
+    assert(collisionSection.includes('Collision hits<button'));
+    assert(collisionSection.includes('window.copyFocusSection(this)'));
+    assert(collisionSection.includes(`(unnamed Mesh #${unnamedHit.id})`));
+    assert(collisionSection.includes('Test &lt;terrain&gt; &gt;'));
+    assert(collisionSection.includes('world hit: x 1.000, y 0.000, z 2.000'));
+    assert(collisionSection.includes('Flat ground collision proxy'));
+    world.avatar.view.targetContact = {hit_now: false, intersects: []};
     // Use the actual altar support check and level completion handler.
     const altarMesh = new THREE.Mesh(new THREE.BoxGeometry(1.61, 0.15, 1.61), new THREE.MeshToonMaterial());
     altarMesh.position.set(3.37, 0, 5.19);

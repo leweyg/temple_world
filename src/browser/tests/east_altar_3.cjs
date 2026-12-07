@@ -29,13 +29,13 @@ for (const file of ['code/resource_tree', 'fields/temple_field', 'spaces/east/al
     assert(Math.abs(position.x - 89.166) < 1e-8);
     assert(Math.abs(position.z + 14.117) < 1e-8);
     const bounds = new THREE.Box3().setFromObject(puzzle.scene);
-    assert(Math.abs(bounds.min.y + 2.143) < 1e-8, 'lowest geometry sits at supplied ground height');
+    assert(Math.abs(bounds.min.y - 0.05) < 1e-8, 'lowest geometry clears the flat Y=0 ground collider');
     const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, Math.PI / 2, 0, 'YXZ'));
     assert(puzzle.scene.getWorldQuaternion(new THREE.Quaternion()).angleTo(rotation) < 1e-7);
     const voxelUp = new THREE.Vector3(0, 0, 1).applyQuaternion(rotation);
     assert(voxelUp.distanceTo(new THREE.Vector3(0, 1, 0)) < 1e-8, 'former wall normal points upward');
     for (const block of puzzle.blocks) {
-        assert(Math.abs(new THREE.Box3().setFromObject(block.sceneRoot).min.y + 2.143) < 1e-8,
+        assert(Math.abs(new THREE.Box3().setFromObject(block.sceneRoot).min.y - 0.05) < 1e-8,
             'each initially flat piece rests on the floor');
     }
     const cellsBefore = [...puzzle.occupiedCells.keys()].sort();
@@ -75,6 +75,6 @@ for (const file of ['code/resource_tree', 'fields/temple_field', 'spaces/east/al
     await tilted.inner.instanceAsync(context.parent);
     assert(tilted.shuzzle.scene.getWorldQuaternion(new THREE.Quaternion())
         .angleTo(new THREE.Quaternion().setFromEuler(context.rotation)) < 1e-7);
-    assert(Math.abs(new THREE.Box3().setFromObject(tilted.shuzzle.scene).min.y + 2.143) < 1e-8);
+    assert(Math.abs(new THREE.Box3().setFromObject(tilted.shuzzle.scene).min.y - 0.05) < 1e-8);
     console.log('PASS: original puzzle 3, requested location, ground alignment, configurable whole-space rotation and solve callback');
 })().catch(error => {console.error(error); process.exitCode = 1;});

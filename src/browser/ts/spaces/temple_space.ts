@@ -24,7 +24,7 @@ class TempleSpace {
     terrainMap: TempleSpaceMapBuilder | null = null;
     temple: TempleSpaceKalaChakra | null = null;
     eastAltar: SpaceEastAltar0 | null = null;
-    // Follow-up: investigate reports that puzzle 3's blocks cannot be hovered.
+    // Puzzle 3 is raised above the flat collider until terrain collision gains a BVH.
     eastAltar3: SpaceEastAltar3 | null = null;
     trainingBoxes: SpaceTrainingBoxes | null = null;
     pyramidCandle: SpaceTrainingCandle | null = null;

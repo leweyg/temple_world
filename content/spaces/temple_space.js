@@ -15,7 +15,7 @@ var TempleSpace = /** @class */ (function () {
         this.terrainMap = null;
         this.temple = null;
         this.eastAltar = null;
-        // Follow-up: investigate reports that puzzle 3's blocks cannot be hovered.
+        // Puzzle 3 is raised above the flat collider until terrain collision gains a BVH.
         this.eastAltar3 = null;
         this.trainingBoxes = null;
         this.pyramidCandle = null;

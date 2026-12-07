@@ -73,6 +73,8 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         geometry.setAttribute('uv', new THREE.BufferAttribute(data.uv, 2));
         geometry.setIndex(data.indices);
         this.mesh = new THREE.Mesh(geometry, this.mainMaterial);
+        this.mesh.name = 'Terrain ground';
+        this.mesh.userData.collisionDescription = 'Flat ground collision proxy; terrain height displacement is visual only';
         this.mesh.position.set(0, 0, this.startOffsetZ);
         this.scene.add(this.mesh);
         // GPU height displacement is visual only; preserve the existing flat
@@ -90,6 +92,7 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         collisionGeometry.computeBoundingSphere();
         this.mesh.userData.cameraCollisionGeometry = collisionGeometry;
         var collisionProxy = new THREE.Mesh(collisionGeometry, this.mainMaterial);
+        collisionProxy.name = 'Terrain ground collision proxy';
         this.mesh.raycast = function (raycaster, hits) {
             collisionProxy.matrixWorld.copy(_this.mesh.matrixWorld);
             var first = hits.length;

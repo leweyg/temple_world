@@ -157,6 +157,7 @@ class TempleReflectionText {
         const orientation = new THREE.Euler().setFromQuaternion(
             camera.getWorldQuaternion(new THREE.Quaternion()), 'YXZ');
         const positionText = (v: THREE.Vector3) => `x ${v.x.toFixed(3)}, y ${v.y.toFixed(3)}, z ${v.z.toFixed(3)}`;
+        const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const degrees = (angle: number) => THREE.MathUtils.radToDeg(angle).toFixed(1) + '°';
         html += '<div style="color: #ccc; margin-bottom: 4px;">Avatar world position: ' + positionText(avatarPosition) + '</div>';
         html += '<div style="color: #ccc; margin-bottom: 4px;">Camera world position: ' + positionText(cameraPosition) + '</div>';
@@ -180,8 +181,6 @@ class TempleReflectionText {
                 const hit = targetContact.intersects.find(candidate =>
                     TempleFieldBase.tryFieldFromObject3D(candidate.object) === focusedField);
                 if (hit) {
-                    const escapeText = (text: string) => text.replace(/&/g, '&amp;')
-                        .replace(/</g, '&lt;').replace(/>/g, '&gt;');
                     const instance = ResourceInstance.tryFromObject3D(hit.object);
                     html += '<div style="color: #ccc; margin-top: 8px;">Hit name: '
                         + escapeText(hit.object.name || hit.object.type || 'Object') + '</div>';
@@ -210,7 +209,8 @@ class TempleReflectionText {
             html += '</div>';
         }
 
-        html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Collision hits</div>';
+        html += '<div data-copy-section="collisions">';
+        html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Collision hits' + copyButton + '</div>';
         html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 8px;">Hit now: ' + (targetContact.hit_now ? 'yes' : 'no') + '</div>';
         if (targetContact.hit_now) {
             html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 8px;">Hit position: ' + targetContact.hit_pos.x.toFixed(2) + ', ' + targetContact.hit_pos.y.toFixed(2) + ', ' + targetContact.hit_pos.z.toFixed(2) + '</div>';
@@ -224,8 +224,17 @@ class TempleReflectionText {
                 var field = TempleFieldBase.tryFieldFromObject3D(hit.object);
                 var inst = ResourceInstance.tryFromObject3D(hit.object);
                 html += '<div style="margin-bottom: 8px; padding: 6px; border: 1px solid #444;">';
-                html += '<div style="font-size: 12px; color: #fff;">' + (hit.object.name || hit.object.type || 'Object') + '</div>';
-                html += '<div style="font-size: 11px; color: #999;">type: ' + (hit.object.type || 'Unknown') + '</div>';
+                const objectName = (object: THREE.Object3D) => object.name || `(unnamed ${object.type} #${object.id})`;
+                const scenePath: string[] = [];
+                for (let object: THREE.Object3D | null = hit.object; object; object = object.parent) scenePath.unshift(objectName(object));
+                html += '<div style="font-size: 12px; color: #fff;">' + escapeText(objectName(hit.object)) + '</div>';
+                html += '<div style="font-size: 11px; color: #999;">type: ' + escapeText(hit.object.type || 'Unknown') + '</div>';
+                html += '<div style="font-size: 11px; color: #999; overflow-wrap: anywhere;">scene path: ' + escapeText(scenePath.join(' > ')) + '</div>';
+                html += '<div style="font-size: 11px; color: #999;">world hit: ' + positionText(hit.point) + '</div>';
+                if (hit.object.userData.collisionDescription) {
+                    html += '<div style="font-size: 11px; color: #999;">collision: '
+                        + escapeText(String(hit.object.userData.collisionDescription)) + '</div>';
+                }
                 if (field) {
                     html += '<div style="font-size: 11px; color: #999;">field: ' + this.describeFocusField(field) + '</div>';
                 }
@@ -236,7 +245,7 @@ class TempleReflectionText {
                 html += '</div>';
             }
         }
-
+        html += '</div>';
         return html;
     }
 

@@ -9,9 +9,10 @@ class SpaceEastAltar3 extends SpaceEastAltar0 {
         onSolved: ((shuzzle: SpaceAltarShuzzleInstance) => void) | null = null,
         placement: Partial<ShuzzleAltarPlacement> = {}) {
         // Lay the local Z=0 wall on the floor, with positive voxel Z pointing up.
+        // Keep the lowest pieces above the current flat Y=0 terrain collider.
         super(sceneParent, resParent, onSolved, {
             jsonPath: 'content/spaces/east/altars/east_altar_3.json',
-            position: new THREE.Vector3(89.166, -2.143, -14.117),
+            position: new THREE.Vector3(89.166, 0.05, -14.117),
             rotation: new THREE.Euler(-Math.PI / 2, Math.PI / 2, 0, 'YXZ'),
             groundAnchor: true,
             ...placement,

@@ -150,6 +150,7 @@ var TempleReflectionText = /** @class */ (function () {
         var cameraPosition = camera.getWorldPosition(new THREE.Vector3());
         var orientation = new THREE.Euler().setFromQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()), 'YXZ');
         var positionText = function (v) { return "x ".concat(v.x.toFixed(3), ", y ").concat(v.y.toFixed(3), ", z ").concat(v.z.toFixed(3)); };
+        var escapeText = function (text) { return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
         var degrees = function (angle) { return THREE.MathUtils.radToDeg(angle).toFixed(1) + '°'; };
         html += '<div style="color: #ccc; margin-bottom: 4px;">Avatar world position: ' + positionText(avatarPosition) + '</div>';
         html += '<div style="color: #ccc; margin-bottom: 4px;">Camera world position: ' + positionText(cameraPosition) + '</div>';
@@ -175,8 +176,6 @@ var TempleReflectionText = /** @class */ (function () {
                     return TempleFieldBase.tryFieldFromObject3D(candidate.object) === focusedField;
                 });
                 if (hit_1) {
-                    var escapeText = function (text) { return text.replace(/&/g, '&amp;')
-                        .replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
                     var instance = ResourceInstance.tryFromObject3D(hit_1.object);
                     html += '<div style="color: #ccc; margin-top: 8px;">Hit name: '
                         + escapeText(hit_1.object.name || hit_1.object.type || 'Object') + '</div>';
@@ -204,7 +203,8 @@ var TempleReflectionText = /** @class */ (function () {
             }
             html += '</div>';
         }
-        html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Collision hits</div>';
+        html += '<div data-copy-section="collisions">';
+        html += '<div style="font-size: 13px; color: #fff; margin-bottom: 8px;">Collision hits' + copyButton + '</div>';
         html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 8px;">Hit now: ' + (targetContact.hit_now ? 'yes' : 'no') + '</div>';
         if (targetContact.hit_now) {
             html += '<div style="font-size: 12px; color: #ccc; margin-bottom: 8px;">Hit position: ' + targetContact.hit_pos.x.toFixed(2) + ', ' + targetContact.hit_pos.y.toFixed(2) + ', ' + targetContact.hit_pos.z.toFixed(2) + '</div>';
@@ -218,8 +218,18 @@ var TempleReflectionText = /** @class */ (function () {
                 var field = TempleFieldBase.tryFieldFromObject3D(hit.object);
                 var inst = ResourceInstance.tryFromObject3D(hit.object);
                 html += '<div style="margin-bottom: 8px; padding: 6px; border: 1px solid #444;">';
-                html += '<div style="font-size: 12px; color: #fff;">' + (hit.object.name || hit.object.type || 'Object') + '</div>';
-                html += '<div style="font-size: 11px; color: #999;">type: ' + (hit.object.type || 'Unknown') + '</div>';
+                var objectName = function (object) { return object.name || "(unnamed ".concat(object.type, " #").concat(object.id, ")"); };
+                var scenePath = [];
+                for (var object = hit.object; object; object = object.parent)
+                    scenePath.unshift(objectName(object));
+                html += '<div style="font-size: 12px; color: #fff;">' + escapeText(objectName(hit.object)) + '</div>';
+                html += '<div style="font-size: 11px; color: #999;">type: ' + escapeText(hit.object.type || 'Unknown') + '</div>';
+                html += '<div style="font-size: 11px; color: #999; overflow-wrap: anywhere;">scene path: ' + escapeText(scenePath.join(' > ')) + '</div>';
+                html += '<div style="font-size: 11px; color: #999;">world hit: ' + positionText(hit.point) + '</div>';
+                if (hit.object.userData.collisionDescription) {
+                    html += '<div style="font-size: 11px; color: #999;">collision: '
+                        + escapeText(String(hit.object.userData.collisionDescription)) + '</div>';
+                }
                 if (field) {
                     html += '<div style="font-size: 11px; color: #999;">field: ' + this.describeFocusField(field) + '</div>';
                 }
@@ -230,6 +240,7 @@ var TempleReflectionText = /** @class */ (function () {
                 html += '</div>';
             }
         }
+        html += '</div>';
         return html;
     };
     TempleReflectionText.prototype.describeFocusField = function (field) {

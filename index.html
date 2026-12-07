@@ -453,6 +453,8 @@
                 const text = Array.from(section.children).map(row => {
                     const copy = row.cloneNode(true);
                     copy.querySelectorAll('button:not([data-copy-value]), .focus-copy-feedback').forEach(control => control.remove());
+                    // Collision hit cards contain several property rows.
+                    copy.querySelectorAll('div').forEach(row => row.appendChild(document.createTextNode('\n')));
                     return copy.textContent.trim();
                 }).filter(Boolean).join('\n');
                 // Invoke both supported paths inside the user gesture. Waiting
