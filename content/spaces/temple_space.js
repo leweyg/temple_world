@@ -83,30 +83,30 @@ var TempleSpace = /** @class */ (function () {
         this.lights = new TempleLights(this.scene);
     }
     TempleSpace.prototype.updateOfferingProximity = function (offering) {
-        var _a, _b, _c, _d, _e;
+        var _a, _b, _c, _d, _e, _f;
         var nearby = (_b = (_a = this.trainingBoxes) === null || _a === void 0 ? void 0 : _a.updateOfferingHighlight((offering === null || offering === void 0 ? void 0 : offering.isLit) ? offering.sceneRoot : null)) !== null && _b !== void 0 ? _b : false;
         var changed = nearby !== this.offeringNearby;
         this.offeringNearby = nearby;
+        if (nearby && changed) {
+            var origin_1 = (_c = this.trainingBoxes) === null || _c === void 0 ? void 0 : _c.offeringTargetWorld();
+            if (origin_1)
+                this.completionBeacons.activate('candle', origin_1, this.completionBeaconHeight());
+        }
         offering === null || offering === void 0 ? void 0 : offering.setNearTarget(nearby);
-        (_c = this.pyramidCandle) === null || _c === void 0 ? void 0 : _c.setFlameRaised(nearby);
+        (_d = this.pyramidCandle) === null || _d === void 0 ? void 0 : _d.setFlameRaised(nearby);
         var brightness = this.offeringCompleted && nearby ? 1 : 0.5;
         if (this.pyramidCandle && this.pyramidCandle.brightness !== brightness) {
             this.pyramidCandle.setBrightness(brightness);
         }
         if (changed) {
             // Finish the rise/fall, then keep the settled flame visible for one second.
-            this.world.time.requestRealtimeForDuration(((_e = (_d = this.pyramidCandle) === null || _d === void 0 ? void 0 : _d.flameLiftDuration) !== null && _e !== void 0 ? _e : 1.5) + 1);
+            this.world.time.requestRealtimeForDuration(((_f = (_e = this.pyramidCandle) === null || _e === void 0 ? void 0 : _e.flameLiftDuration) !== null && _f !== void 0 ? _f : 1.5) + 1);
         }
     };
     TempleSpace.prototype.onOfferingReleased = function (offering) {
         var _a;
         if (!offering.isLit || !((_a = this.trainingBoxes) === null || _a === void 0 ? void 0 : _a.supportsOffering(offering.sceneRoot)))
             return;
-        if (!this.offeringCompleted) {
-            var origin_1 = this.trainingBoxes.offeringTargetWorld();
-            if (origin_1)
-                this.completionBeacons.activate('candle', origin_1, this.completionBeaconHeight());
-        }
         this.offeringCompleted = true;
         this.updateOfferingProximity(offering);
         if (this.pyramidCandle && !this.pyramidCandle.isLit)

@@ -99,6 +99,10 @@ class TempleSpace {
         const nearby = this.trainingBoxes?.updateOfferingHighlight(offering?.isLit ? offering.sceneRoot : null) ?? false;
         const changed = nearby !== this.offeringNearby;
         this.offeringNearby = nearby;
+        if (nearby && changed) {
+            const origin = this.trainingBoxes?.offeringTargetWorld();
+            if (origin) this.completionBeacons.activate('candle', origin, this.completionBeaconHeight());
+        }
         offering?.setNearTarget(nearby);
         this.pyramidCandle?.setFlameRaised(nearby);
         const brightness = this.offeringCompleted && nearby ? 1 : 0.5;
@@ -113,10 +117,6 @@ class TempleSpace {
 
     onOfferingReleased(offering: SpaceTrainingCandle) {
         if (!offering.isLit || !this.trainingBoxes?.supportsOffering(offering.sceneRoot)) return;
-        if (!this.offeringCompleted) {
-            const origin = this.trainingBoxes.offeringTargetWorld();
-            if (origin) this.completionBeacons.activate('candle', origin, this.completionBeaconHeight());
-        }
         this.offeringCompleted = true;
         this.updateOfferingProximity(offering);
         if (this.pyramidCandle && !this.pyramidCandle.isLit) this.pyramidCandle.setLit(true);
