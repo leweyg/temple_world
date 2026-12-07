@@ -15,7 +15,8 @@ class SpaceTrainingBoxes {
         this.prim.instanceAsync(node)
             .then(k => {
                 const shape = k.asObject3D();
-                const center = new THREE.Vector3(3.37, 0.00, 5.19);
+                // The candle's former starting spot, directly ahead of the level spawn.
+                const center = new THREE.Vector3(0.051510181610049506, 0.00, 4.183858988747665);
                 shape.parent?.updateWorldMatrix(true, false);
                 shape.parent?.worldToLocal(center);
                 shape.position.copy(center);

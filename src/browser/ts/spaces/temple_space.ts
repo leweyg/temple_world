@@ -62,7 +62,11 @@ class TempleSpace {
         }, true);
         this.registerLevelByCallback("SpaceTrainingCandle", (k, resource) => {
             const candle = new SpaceTrainingCandle(k, resource, world,
-                () => this.trainingBoxes?.offeringTargetWorld() ?? null, {animationPhaseOffset: 0.5});
+                () => this.trainingBoxes?.offeringTargetWorld() ?? null, {
+                    animationPhaseOffset: 0.5,
+                    // The training altar's former location, retaining the offering height.
+                    position: new THREE.Vector3(3.37, 0.075, 5.19),
+                });
             candle.onReleased = offering => this.onOfferingReleased(offering);
             candle.onPlacementChanged = offering => this.updateOfferingProximity(offering);
             k.addEventListener('removed', () => this.updateOfferingProximity(null));
