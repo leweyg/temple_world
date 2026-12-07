@@ -55,7 +55,9 @@
 			max-height: calc(100dvh - 110px);
 			overflow-y: auto;
 			padding: 6px;
-			background: rgba(20, 23, 28, 0.97);
+			background: rgba(20, 23, 28, 0.45);
+			backdrop-filter: blur(12px);
+			-webkit-backdrop-filter: blur(12px);
 			border: 1px solid #60656d;
 			border-radius: 8px;
 			box-shadow: 0 8px 24px #0006;
@@ -132,10 +134,11 @@
 				<span>Temple World</span>
 			</div>
 			<nav id="main-menu" aria-label="Main menu" hidden>
-				<button type="button" data-main-action="recenter">recenter</button>
-				<button type="button" data-main-action="self">~self</button>
+				<button type="button" data-main-action="recenter">recenter...</button>
+				<button type="button" data-main-action="self">self...</button>
 				<hr>
-				<a href="about.html">about -&gt;</a>
+				<button type="button" data-main-action="reset">reset...</button>
+				<a href="about.html" target="_blank" rel="noopener noreferrer" aria-label="about (opens in a new tab)">about ↗</a>
 			</nav>
 			<div class="input-prompts">
 				<span id="controls-input-status"></span>
@@ -191,8 +194,13 @@
 				setMainMenuOpen(false);
 				if (event.detail === 0) mainMenuToggle.focus();
 				else action.blur();
-				if (action.dataset.mainAction === 'recenter') window.recenterPlayer?.();
-				else window.toggleDevMenu?.();
+				if (action.dataset.mainAction === 'recenter') {
+					if (window.confirm('Recenter avatar?\nWorld stays.')) window.recenterPlayer?.();
+				} else if (action.dataset.mainAction === 'reset') {
+					if (window.confirm('Reset whole experience, avatar and world state.')) window.location.reload();
+				} else if (action.dataset.mainAction === 'self') {
+					window.toggleDevMenu?.();
+				}
 			});
 			document.addEventListener('pointerdown', event => {
 				if (!mainMenu.contains(event.target) && !mainMenuToggle.contains(event.target)) setMainMenuOpen(false);
