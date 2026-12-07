@@ -482,3 +482,32 @@ console.log('PASS: solved glow persists across focus changes, darkens held block
 celebration.goalCells = new Set(celebration.occupiedCells.keys());
 celebration.updateOccupancy();
 assert.equal(solveEvents, 2, 'solving again triggers another animation window');
+
+// Grid rotations remain quarter-turns in the owning puzzle even when that
+// puzzle has arbitrary pitch/yaw/roll and the current block is already rotated.
+const rotationParent = new THREE.Group();
+rotationParent.rotation.set(-Math.PI / 2, 0.73, 0.21, 'YXZ');
+const rotationHeld = new THREE.Group();
+rotationHeld.quaternion.setFromEuler(new THREE.Euler(Math.PI / 2, 0, Math.PI / 2));
+rotationParent.add(rotationHeld);
+let turnCount = 0;
+rotationHeld.userData.field = {isGridSnappable: true, applyRotationDelta(delta) {
+    rotationHeld.quaternion.multiply(delta).normalize();
+    turnCount++;
+}};
+controls.avatar.focus.heldScene = () => rotationHeld;
+controls.avatar.world.time.timeVirtualCurrent = 10;
+const rotationStream = {rawDelta: new THREE.Vector3()};
+const basis = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+for (let turn = 0; turn < 24; turn++) {
+    const delta = [[120, 0], [0, 120], [-120, 0], [0, -120]][turn % 4];
+    rotationStream.rawDelta.set(delta[0], delta[1], 0);
+    controls.onUseControl_RotatingObject(rotationStream, null, false);
+    for (const axis of basis) {
+        const local = axis.clone().applyQuaternion(rotationHeld.quaternion);
+        assert(local.distanceTo(local.clone().round()) < 1e-8,
+            'rotated block basis remains aligned with its owning puzzle grid');
+    }
+}
+assert.equal(turnCount, 24);
+console.log('PASS: repeated pickup rotation gestures preserve the owning puzzle axes under arbitrary parent rotation');

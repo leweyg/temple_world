@@ -31,9 +31,8 @@ var SpaceEastAltar3 = /** @class */ (function (_super) {
     function SpaceEastAltar3(sceneParent, resParent, onSolved, placement) {
         if (onSolved === void 0) { onSolved = null; }
         if (placement === void 0) { placement = {}; }
-        return _super.call(this, sceneParent, resParent, onSolved, __assign({ jsonPath: 'content/spaces/east/altars/east_altar_3.json', position: new THREE.Vector3(89.166, -0.143, -14.117), 
-            // Lay the local Z=0 wall on the floor, with positive voxel Z pointing up.
-            rotation: new THREE.Euler(-Math.PI / 2, THREE.MathUtils.degToRad(79.8), 0, 'YXZ'), groundAnchor: true }, placement)) || this;
+        // Lay the local Z=0 wall on the floor, with positive voxel Z pointing up.
+        return _super.call(this, sceneParent, resParent, onSolved, __assign({ jsonPath: 'content/spaces/east/altars/east_altar_3.json', position: new THREE.Vector3(89.166, -2.143, -14.117), rotation: new THREE.Euler(-Math.PI / 2, Math.PI / 2, 0, 'YXZ'), groundAnchor: true }, placement)) || this;
     }
     return SpaceEastAltar3;
 }(SpaceEastAltar0));

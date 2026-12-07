@@ -8,11 +8,11 @@ class SpaceEastAltar3 extends SpaceEastAltar0 {
     constructor(sceneParent: THREE.Object3D, resParent: ResourceTree,
         onSolved: ((shuzzle: SpaceAltarShuzzleInstance) => void) | null = null,
         placement: Partial<ShuzzleAltarPlacement> = {}) {
+        // Lay the local Z=0 wall on the floor, with positive voxel Z pointing up.
         super(sceneParent, resParent, onSolved, {
             jsonPath: 'content/spaces/east/altars/east_altar_3.json',
-            position: new THREE.Vector3(89.166, -0.143, -14.117),
-            // Lay the local Z=0 wall on the floor, with positive voxel Z pointing up.
-            rotation: new THREE.Euler(-Math.PI / 2, THREE.MathUtils.degToRad(79.8), 0, 'YXZ'),
+            position: new THREE.Vector3(89.166, -2.143, -14.117),
+            rotation: new THREE.Euler(-Math.PI / 2, Math.PI / 2, 0, 'YXZ'),
             groundAnchor: true,
             ...placement,
         });

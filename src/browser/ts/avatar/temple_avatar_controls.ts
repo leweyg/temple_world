@@ -694,6 +694,10 @@ class TempleAvatarControls {
                 if (heldField && heldField.isGridSnappable && typeof heldField.applyRotationDelta === 'function') {
                     const localDeltaQuat = this._tqFacing;
                     this.computeHeldLocalRotationDeltaFromWorldDelta(held, tq1, localDeltaQuat);
+                    // A world-axis turn can be diagonal in a rotated puzzle. Use
+                    // the nearest block-local lattice axis so each quarter turn
+                    // stays square with its owning voxel space.
+                    this.projectRotationOntoDominantAxis(localDeltaQuat, localDeltaQuat);
                     heldField.applyRotationDelta(localDeltaQuat, time.timeVirtualCurrent);
                     this.ensureVisualSnapFieldTracked(heldField);
                 } else {
