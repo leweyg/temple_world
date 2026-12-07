@@ -25,6 +25,65 @@
 			left: 0;
 			z-index: 15;
 			pointer-events: auto;
+			display: flex;
+			align-items: center;
+			flex-wrap: wrap;
+			gap: 0 8px;
+			max-width: 100%;
+			color: white;
+		}
+		.main-title { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+		#main-menu-toggle {
+			display: grid;
+			place-items: center;
+			width: 44px;
+			height: 44px;
+			padding: 10px;
+			border: 0;
+			border-radius: 6px;
+			background: transparent;
+			color: inherit;
+			cursor: pointer;
+			touch-action: manipulation;
+		}
+		#main-menu {
+			position: absolute;
+			top: 100%;
+			left: 8px;
+			width: 200px;
+			max-width: calc(100vw - 16px);
+			max-height: calc(100dvh - 110px);
+			overflow-y: auto;
+			padding: 6px;
+			background: rgba(20, 23, 28, 0.97);
+			border: 1px solid #60656d;
+			border-radius: 8px;
+			box-shadow: 0 8px 24px #0006;
+		}
+		#main-menu button, #main-menu a {
+			display: flex;
+			align-items: center;
+			width: 100%;
+			min-height: 44px;
+			padding: 10px 12px;
+			border: 0;
+			border-radius: 4px;
+			background: transparent;
+			color: white;
+			font: inherit;
+			text-align: left;
+			text-decoration: none;
+			cursor: pointer;
+			touch-action: manipulation;
+		}
+		#main-menu-toggle:hover, #main-menu-toggle[aria-expanded="true"],
+		#main-menu button:hover, #main-menu a:hover { background: #ffffff24; }
+		#main-menu-toggle:focus-visible, #main-menu :focus-visible { outline: 2px solid #a8d9ff; outline-offset: -2px; }
+		#main-menu hr { border: 0; border-top: 1px solid #60656d; margin: 6px; }
+		.input-prompts { display: flex; flex-wrap: wrap; gap: 0 8px; min-width: 0; }
+		.input-prompts > span:empty { display: none; }
+		@media (max-width: 480px) {
+			.input-prompts { flex-basis: 100%; }
 		}
 		.focus-copy-button {
 			background: #000;
@@ -66,10 +125,22 @@
 	</style>
 	<body style="background-color: rgb(165, 165, 165);">
 		<div id="info">
-			<span style="color:white"><a href="about.html" style="color:white">Temple World ↗</a> <button type="button" onclick="recenterPlayer(); if (event.detail > 0) this.blur();" style="color:white; background:none; border:0; padding:0; font:inherit; cursor:pointer; text-decoration:underline;">[recenter]</button></span>
-			<u onclick="toggleDevMenu()" style="color:white">[~self]</u>
-			<span id="controls-input-status" style="color:white"></span>
-			<span id="map-input-status" style="color:white"></span>
+			<div class="main-title">
+				<button id="main-menu-toggle" type="button" aria-label="Main menu" aria-expanded="false" aria-controls="main-menu">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+				</button>
+				<span>Temple World</span>
+			</div>
+			<nav id="main-menu" aria-label="Main menu" hidden>
+				<button type="button" data-main-action="recenter">recenter</button>
+				<button type="button" data-main-action="self">~self</button>
+				<hr>
+				<a href="about.html">about -&gt;</a>
+			</nav>
+			<div class="input-prompts">
+				<span id="controls-input-status"></span>
+				<span id="map-input-status"></span>
+			</div>
 			<span id="main-local-host-menu" style="display: none;">
 				<u onclick="mainDoRecompile()" style="color:white" id="main_recompile_link">(recompile)</u>
 			</span>
@@ -107,6 +178,36 @@
 		</script>
 
 		<script>
+			const mainMenuToggle = document.getElementById('main-menu-toggle');
+			const mainMenu = document.getElementById('main-menu');
+			function setMainMenuOpen(open) {
+				mainMenu.hidden = !open;
+				mainMenuToggle.setAttribute('aria-expanded', String(open));
+			}
+			mainMenuToggle.addEventListener('click', () => setMainMenuOpen(mainMenu.hidden));
+			mainMenu.addEventListener('click', event => {
+				const action = event.target.closest('[data-main-action]');
+				if (!action) return;
+				setMainMenuOpen(false);
+				if (event.detail === 0) mainMenuToggle.focus();
+				else action.blur();
+				if (action.dataset.mainAction === 'recenter') window.recenterPlayer?.();
+				else window.toggleDevMenu?.();
+			});
+			document.addEventListener('pointerdown', event => {
+				if (!mainMenu.contains(event.target) && !mainMenuToggle.contains(event.target)) setMainMenuOpen(false);
+			});
+			document.addEventListener('focusin', event => {
+				if (!mainMenu.contains(event.target) && !mainMenuToggle.contains(event.target)) setMainMenuOpen(false);
+			});
+			document.getElementById('info').addEventListener('keydown', event => {
+				if (event.key === 'Escape' && !mainMenu.hidden) {
+					setMainMenuOpen(false);
+					mainMenuToggle.focus();
+					event.preventDefault();
+				}
+				event.stopPropagation();
+			});
 			function IsLocalHost() {
 				if (window.location.href.includes("localhost:")) {
 					return true;
