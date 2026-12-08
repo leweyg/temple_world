@@ -101,6 +101,9 @@ class SpaceAltarShuzzleBlock extends TempleFieldBase {
         this.mesh = this.createMeshFromData(meshData);
         this.mesh.material = this.matDefault;
         this.mesh.name = blockName;
+        // One-way obstacle for the carried candle. Block movement/occupancy
+        // continues to use the puzzle's logical voxels, without candle feedback.
+        this.mesh.userData.candleCollisionSolid = true;
         this.sceneRoot.add(this.mesh);
 
         // Register the mesh as a ResourceInstance so the raycaster can find it

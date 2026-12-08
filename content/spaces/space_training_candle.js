@@ -52,6 +52,7 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
 import * as THREE from 'three';
 import { TempleFieldBase } from '../fields/temple_field.js';
 import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
+import { MeshSphereBVH } from '../collision/mesh_sphere_bvh.js';
 var TrainingCandleType = /** @class */ (function (_super) {
     __extends(TrainingCandleType, _super);
     function TrainingCandleType() {
@@ -403,7 +404,9 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         }
         var terrains = [];
         var ordinaryMeshes = [];
+        var solidColliders = [];
         var visit = function (object) {
+            var _a;
             if (object === _this.sceneRoot || object.userData.cameraCollision === false)
                 return;
             if (!object.visible && object.userData.cameraCollision !== true)
@@ -413,14 +416,26 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
                 var materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
                 if (materials.some(function (material) { return material.colorWrite; })) {
                     var bvh = mesh.userData.cameraCollisionBVH;
-                    if (bvh)
+                    if (bvh) {
                         terrains.push({ mesh: mesh, bvh: bvh });
-                    else
+                        solidColliders.push({ mesh: mesh, bvh: bvh });
+                    }
+                    else {
                         ordinaryMeshes.push(mesh);
+                        if (mesh.userData.candleCollisionSolid) {
+                            var geometry = (_a = mesh.userData.cameraCollisionGeometry) !== null && _a !== void 0 ? _a : mesh.geometry;
+                            var tree = SpaceTrainingCandle.solidCollisionTrees.get(geometry);
+                            if (!tree) {
+                                tree = new MeshSphereBVH(geometry);
+                                SpaceTrainingCandle.solidCollisionTrees.set(geometry, tree);
+                            }
+                            solidColliders.push({ mesh: mesh, bvh: tree });
+                        }
+                    }
                 }
             }
-            for (var _i = 0, _a = object.children; _i < _a.length; _i++) {
-                var child = _a[_i];
+            for (var _i = 0, _b = object.children; _i < _b.length; _i++) {
+                var child = _b[_i];
                 visit(child);
             }
         };
@@ -435,8 +450,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         };
         if (this.previousHolderBounds) {
             var fraction = 1;
-            for (var _d = 0, terrains_1 = terrains; _d < terrains_1.length; _d++) {
-                var _e = terrains_1[_d], mesh = _e.mesh, bvh = _e.bvh;
+            for (var _d = 0, solidColliders_1 = solidColliders; _d < solidColliders_1.length; _d++) {
+                var _e = solidColliders_1[_d], mesh = _e.mesh, bvh = _e.bvh;
                 fraction = Math.min(fraction, bvh.sweepBox(this.previousHolderBounds, bounds, mesh.matrixWorld));
             }
             if (fraction < 1) {
@@ -462,8 +477,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             var hit = hits_1[_g];
             ground = Math.max(ground, hit.point.y);
         }
-        for (var _h = 0, terrains_2 = terrains; _h < terrains_2.length; _h++) {
-            var _j = terrains_2[_h], mesh = _j.mesh, bvh = _j.bvh;
+        for (var _h = 0, terrains_1 = terrains; _h < terrains_1.length; _h++) {
+            var _j = terrains_1[_h], mesh = _j.mesh, bvh = _j.bvh;
             ground = Math.max(ground, bvh.groundHeight(bounds, mesh.matrixWorld));
         }
         if (base.y < ground)
@@ -515,6 +530,9 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         this.state_instancer = null;
         this.disposeTree();
     };
+    // Cache static local triangles once; each sweep uses the mesh's current
+    // world transform, including a shuzzle piece's visual snapping motion.
+    SpaceTrainingCandle.solidCollisionTrees = new WeakMap();
     return SpaceTrainingCandle;
 }(TempleFieldBase));
 export { SpaceTrainingCandle };

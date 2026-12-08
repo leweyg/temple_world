@@ -10,6 +10,7 @@ const spawn = JSON.parse(fs.readFileSync(path.join(base, 'content/levels/temple.
 const imageLoads = [];
 class TestTextureLoader {
     load(url, onLoad) {
+        if (url.includes('/tiles/')) return new THREE.Texture();
         assert.equal(url, atlas.texture);
         const texture = new THREE.Texture();
         imageLoads.push(() => {texture.image = {}; onLoad(texture);});
@@ -18,7 +19,7 @@ class TestTextureLoader {
 }
 const context = vm.createContext({document: {getElementById() {return null;}}, THREE: {...THREE, TextureLoader: TestTextureLoader}, console,
     fetch: async url => {assert(url.endsWith('blue_5_atlas.json')); return {json: async () => atlas};}});
-for (const file of ['collision/mesh_sphere_bvh', 'code/resource_tree', 'fields/temple_field', 'spaces/space_training_candle', 'reflect/temple_reflection_text', 'avatar/temple_controls_overlay', 'avatar/temple_avatar_controls', 'spaces/space_training_boxes', 'spaces/space_kalachakra', 'spaces/temple_space']) {
+for (const file of ['collision/mesh_sphere_bvh', 'code/resource_tree', 'fields/temple_field', 'spaces/east/altars/space_altar_shuzzle_block', 'spaces/space_training_candle', 'reflect/temple_reflection_text', 'avatar/temple_controls_overlay', 'avatar/temple_avatar_controls', 'spaces/space_training_boxes', 'spaces/space_kalachakra', 'spaces/temple_space']) {
     vm.runInContext(fs.readFileSync(path.join(base, 'content', file + '.js'), 'utf8')
         .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, ''), context);
 }
@@ -184,6 +185,66 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     terrainGeometry.dispose();
     terrain.material.dispose();
     console.log('PASS: candle BVH terrain support, full footprint, large drags, rotation, buried recovery, release and move-away');
+    // Exercise the real shuzzle field with a single cube of quad mesh data.
+    const sourceCube = new THREE.BoxGeometry(2, 2, 2);
+    const cubePositions = sourceCube.getAttribute('position');
+    const cubeVertices = [];
+    for (let i = 0; i < sourceCube.index.count; i += 6) {
+        for (const corner of [0, 1, 4, 2]) {
+            const v = new THREE.Vector3().fromBufferAttribute(cubePositions, sourceCube.index.getX(i + corner));
+            cubeVertices.push({pos: {x: v.x, y: v.y, z: v.z}});
+        }
+    }
+    context.cubeData = {VerticesPerPolygon: 4, Vertices: cubeVertices};
+    const pieceParent = new THREE.Group();
+    pieceParent.position.set(300, 3, 300);
+    world.worldScene.add(pieceParent);
+    context.pieceParent = pieceParent;
+    const piece = vm.runInContext('new SpaceAltarShuzzleBlock(cubeData, "Candle obstacle", pieceParent, new ResourceTree())', context);
+    assert.equal(piece.mesh.userData.candleCollisionSolid, true);
+    const beginAt = (x, y, z) => {
+        candle.previousHolderBounds = null;
+        candle.previousBaseHeight = null;
+        putWorld(x, y, z);
+        candle.doTransformChanged();
+    };
+    beginAt(296, 3, 300);
+    putWorld(304, 3, 300);
+    candle.doTransformChanged();
+    assert(holderBounds().max.x <= 299 + 1e-7, 'candle stops against shuzzle side during a large drag');
+    putWorld(296, 3, 300);
+    candle.doTransformChanged();
+    assert(Math.abs(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).x - 296) < 1e-7, 'candle can retreat from a piece');
+    beginAt(300, 0, 300);
+    putWorld(300, 6, 300);
+    candle.doTransformChanged();
+    assert(holderBounds().max.y <= 2 + 1e-7, 'candle stops against the underside without jumping onto the piece');
+    beginAt(300, 1, 300);
+    assert(Math.abs(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).y - 1) < 1e-7,
+        'candle can remain beneath an overhanging piece');
+    beginAt(301.2, 8, 300);
+    putWorld(301.2, 0, 300);
+    candle.doTransformChanged();
+    assert(Math.abs(holderBounds().min.y - 4) < 1e-6, 'holder edge lands on piece even when the center ray misses');
+    // The cached tree must follow the current visual mesh transform.
+    piece.mesh.position.x = 2;
+    pieceParent.rotation.y = Math.PI / 2;
+    pieceParent.scale.set(1.5, 1, 0.7);
+    pieceParent.updateWorldMatrix(true, true);
+    const pieceBounds = new THREE.Box3().setFromObject(piece.mesh);
+    const pieceCenter = pieceBounds.getCenter(new THREE.Vector3());
+    beginAt(pieceBounds.min.x - 3, 3, pieceCenter.z);
+    putWorld(pieceBounds.max.x + 3, 3, pieceCenter.z);
+    candle.doTransformChanged();
+    assert(holderBounds().max.x <= pieceBounds.min.x + 1e-7, 'collision follows visual offsets and rotated/scaled puzzle parents');
+    const candleBeforePieceMove = candle.sceneRoot.getWorldPosition(new THREE.Vector3());
+    const requestedPiece = piece.sceneRoot.position.clone().add(new THREE.Vector3(2, 0, 0));
+    piece.applyPositionDelta(new THREE.Vector3(2, 0, 0), false, 0);
+    assert(piece.sceneRoot.position.equals(requestedPiece), 'piece movement remains voxel logical without candle blocking');
+    assert(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).equals(candleBeforePieceMove), 'piece movement does not push the candle');
+    pieceParent.removeFromParent();
+    sourceCube.dispose();
+    console.log('PASS: one-way candle/shuzzle collision on sides, underside and edges, retreat and transformed visual meshes');
     candle.sceneRoot.position.copy(beforeGroundTest);
     candle.doTransformChanged();
     const requestsBeforeAnimation = redraws;

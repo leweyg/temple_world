@@ -99,6 +99,9 @@ var SpaceAltarShuzzleBlock = /** @class */ (function (_super) {
         _this.mesh = _this.createMeshFromData(meshData);
         _this.mesh.material = _this.matDefault;
         _this.mesh.name = blockName;
+        // One-way obstacle for the carried candle. Block movement/occupancy
+        // continues to use the puzzle's logical voxels, without candle feedback.
+        _this.mesh.userData.candleCollisionSolid = true;
         _this.sceneRoot.add(_this.mesh);
         // Register the mesh as a ResourceInstance so the raycaster can find it
         var resData = new ResourceData(shuzzleBlockType, { mesh: _this.sceneRoot }, _this);

@@ -3,7 +3,7 @@ import { TempleFieldBase } from '../fields/temple_field.js';
 import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
 import { TempleWorld } from '../temple_world.js';
 import { TempleTime } from '../temple_time.js';
-import type { MeshSphereBVH } from '../collision/mesh_sphere_bvh.js';
+import { MeshSphereBVH } from '../collision/mesh_sphere_bvh.js';
 
 interface FlameAtlas {
     texture: string;
@@ -35,6 +35,9 @@ class TrainingCandleType extends ResourceType {
 }
 
 class SpaceTrainingCandle extends TempleFieldBase {
+    // Cache static local triangles once; each sweep uses the mesh's current
+    // world transform, including a shuzzle piece's visual snapping motion.
+    private static solidCollisionTrees = new WeakMap<THREE.BufferGeometry, MeshSphereBVH>();
     sceneRoot = new THREE.Group();
     plateMaterial = new THREE.MeshStandardMaterial({
         color: 0xa52c25, metalness: 0, roughness: 0.75,
@@ -360,6 +363,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
         }
         const terrains: {mesh: THREE.Mesh, bvh: MeshSphereBVH}[] = [];
         const ordinaryMeshes: THREE.Mesh[] = [];
+        const solidColliders: {mesh: THREE.Mesh, bvh: MeshSphereBVH}[] = [];
         const visit = (object: THREE.Object3D) => {
             if (object === this.sceneRoot || object.userData.cameraCollision === false) return;
             if (!object.visible && object.userData.cameraCollision !== true) return;
@@ -368,8 +372,21 @@ class SpaceTrainingCandle extends TempleFieldBase {
                 const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
                 if (materials.some(material => material.colorWrite)) {
                     const bvh = mesh.userData.cameraCollisionBVH as MeshSphereBVH | undefined;
-                    if (bvh) terrains.push({mesh, bvh});
-                    else ordinaryMeshes.push(mesh);
+                    if (bvh) {
+                        terrains.push({mesh, bvh});
+                        solidColliders.push({mesh, bvh});
+                    } else {
+                        ordinaryMeshes.push(mesh);
+                        if (mesh.userData.candleCollisionSolid) {
+                            const geometry = mesh.userData.cameraCollisionGeometry ?? mesh.geometry;
+                            let tree = SpaceTrainingCandle.solidCollisionTrees.get(geometry);
+                            if (!tree) {
+                                tree = new MeshSphereBVH(geometry);
+                                SpaceTrainingCandle.solidCollisionTrees.set(geometry, tree);
+                            }
+                            solidColliders.push({mesh, bvh: tree});
+                        }
+                    }
                 }
             }
             for (const child of object.children) visit(child);
@@ -384,7 +401,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
         };
         if (this.previousHolderBounds) {
             let fraction = 1;
-            for (const {mesh, bvh} of terrains) {
+            for (const {mesh, bvh} of solidColliders) {
                 fraction = Math.min(fraction, bvh.sweepBox(this.previousHolderBounds, bounds, mesh.matrixWorld));
             }
             if (fraction < 1) {
