@@ -58,7 +58,7 @@ var TempleAvatarBody = /** @class */ (function () {
         // Each plane is fixed to the body's heading, never billboarded at the camera.
         // Rows: back, facing screen-left, front, facing screen-right. Forward is -Z.
         var rotations = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
-        var width = radius * 6 * 1.25;
+        var width = radius * 6 * 1.25 * 1.2;
         var height = width;
         var texture = new THREE.TextureLoader().load('content/images/avatar/temple_avatar_v0.2_action_by_angle_fs.png', function () {
             _this.spriteReady = true;
@@ -69,24 +69,30 @@ var TempleAvatarBody = /** @class */ (function () {
         // Avoid mip levels blending adjacent atlas cells.
         texture.generateMipmaps = false;
         texture.minFilter = THREE.LinearFilter;
-        var spriteMaterial = new THREE.MeshBasicMaterial({
-            map: texture, transparent: true, alphaTest: 0.05, depthWrite: false
-        });
         for (var row = 0; row < 4; row++) {
-            var geometry_1 = new THREE.PlaneGeometry(width, height);
-            var uv = geometry_1.getAttribute('uv');
-            for (var i_1 = 0; i_1 < uv.count; i_1++) {
-                // Base UVs select column 1; the texture offset selects the action.
-                uv.setXY(i_1, uv.getX(i_1) / 4, (3 - row + uv.getY(i_1)) / 4);
+            // Each direction fades independently; its two halves share opacity.
+            var material_1 = new THREE.MeshBasicMaterial({
+                map: texture, transparent: true, alphaTest: 0.001, depthWrite: false
+            });
+            for (var half = 0; half < 2; half++) {
+                // Vertices are centered around this half's own origin, so Three.js
+                // can sort each side of the intersecting sheets independently.
+                var geometry_1 = new THREE.PlaneGeometry(width / 2, height);
+                var uv = geometry_1.getAttribute('uv');
+                for (var i_1 = 0; i_1 < uv.count; i_1++) {
+                    // Preserve continuous UVs across the seam; offset selects action.
+                    uv.setXY(i_1, (half + uv.getX(i_1)) / 8, (3 - row + uv.getY(i_1)) / 4);
+                }
+                var plane = new THREE.Mesh(geometry_1, material_1);
+                plane.name = "TempleAvatarDirection".concat(row, "Half").concat(half);
+                var centerX = (half === 0 ? -1 : 1) * width / 4;
+                plane.position.set(centerX * Math.cos(rotations[row]), height / 2, -centerX * Math.sin(rotations[row]));
+                plane.rotation.y = rotations[row];
+                plane.visible = false;
+                plane.raycast = function () { }; // Visual only; logical body parts remain intact.
+                this.scene.add(plane);
+                this.directionalPlanes.push(plane);
             }
-            var plane = new THREE.Mesh(geometry_1, spriteMaterial);
-            plane.name = "TempleAvatarDirection".concat(row);
-            plane.position.y = height / 2;
-            plane.rotation.y = rotations[row];
-            plane.visible = false;
-            plane.raycast = function () { }; // Visual only; logical body parts remain intact.
-            this.scene.add(plane);
-            this.directionalPlanes.push(plane);
         }
     }
     TempleAvatarBody.prototype.setActionState = function (holding, holdingOrbitAnchor, flying) {
@@ -109,10 +115,20 @@ var TempleAvatarBody = /** @class */ (function () {
         }
         camera.getWorldPosition(this.cameraLocal);
         this.scene.worldToLocal(this.cameraLocal);
-        var _d = this.cameraLocal, x = _d.x, z = _d.z;
-        var row = Math.abs(z) >= Math.abs(x) ? (z >= 0 ? 0 : 2) : (x < 0 ? 1 : 3);
-        for (var i = 0; i < this.directionalPlanes.length; i++) {
-            this.directionalPlanes[i].visible = i === row;
+        // Use horizontal bearing so looking up/down does not change the blend.
+        this.cameraLocal.y = 0;
+        if (this.cameraLocal.lengthSq() < 1e-8)
+            this.cameraLocal.set(0, 0, 1);
+        this.cameraLocal.normalize();
+        for (var _d = 0, _e = this.directionalPlanes; _d < _e.length; _d++) {
+            var plane = _e[_d];
+            var facing = this.cameraLocal.x * Math.sin(plane.rotation.y)
+                + this.cameraLocal.z * Math.cos(plane.rotation.y);
+            // Cull back-facing views, fade near edge-on, and reach full opacity
+            // at about 49 degrees from face-on. Both adjacent views show at 45°.
+            var opacity = THREE.MathUtils.smoothstep(facing, 0.15, 0.65);
+            plane.material.opacity = opacity;
+            plane.visible = opacity > 0;
         }
     };
     TempleAvatarBody.sphereRadius = 1 / 6;

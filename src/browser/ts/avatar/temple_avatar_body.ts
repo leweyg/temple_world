@@ -18,7 +18,7 @@ class TempleAvatarBody {
     isAvatarBody = true;
     primary : Array<TempleAvatarBodyPart> = [];
     hands : Array<TempleAvatarBodyPart> = [];
-    private directionalPlanes: THREE.Mesh[] = [];
+    private directionalPlanes: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
     private spriteReady = false;
     private spriteTexture: THREE.Texture;
     private cameraLocal = new THREE.Vector3();
@@ -57,7 +57,7 @@ class TempleAvatarBody {
         // Each plane is fixed to the body's heading, never billboarded at the camera.
         // Rows: back, facing screen-left, front, facing screen-right. Forward is -Z.
         const rotations = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
-        const width = radius * 6 * 1.25;
+        const width = radius * 6 * 1.25 * 1.2;
         const height = width;
         const texture = new THREE.TextureLoader().load(
             'content/images/avatar/temple_avatar_v0.2_action_by_angle_fs.png',
@@ -71,24 +71,31 @@ class TempleAvatarBody {
         // Avoid mip levels blending adjacent atlas cells.
         texture.generateMipmaps = false;
         texture.minFilter = THREE.LinearFilter;
-        const spriteMaterial = new THREE.MeshBasicMaterial({
-            map: texture, transparent: true, alphaTest: 0.05, depthWrite: false
-        });
         for (let row = 0; row < 4; row++) {
-            const geometry = new THREE.PlaneGeometry(width, height);
-            const uv = geometry.getAttribute('uv');
-            for (let i = 0; i < uv.count; i++) {
-                // Base UVs select column 1; the texture offset selects the action.
-                uv.setXY(i, uv.getX(i) / 4, (3 - row + uv.getY(i)) / 4);
+            // Each direction fades independently; its two halves share opacity.
+            const material = new THREE.MeshBasicMaterial({
+                map: texture, transparent: true, alphaTest: 0.001, depthWrite: false
+            });
+            for (let half = 0; half < 2; half++) {
+                // Vertices are centered around this half's own origin, so Three.js
+                // can sort each side of the intersecting sheets independently.
+                const geometry = new THREE.PlaneGeometry(width / 2, height);
+                const uv = geometry.getAttribute('uv');
+                for (let i = 0; i < uv.count; i++) {
+                    // Preserve continuous UVs across the seam; offset selects action.
+                    uv.setXY(i, (half + uv.getX(i)) / 8, (3 - row + uv.getY(i)) / 4);
+                }
+                const plane = new THREE.Mesh(geometry, material);
+                plane.name = `TempleAvatarDirection${row}Half${half}`;
+                const centerX = (half === 0 ? -1 : 1) * width / 4;
+                plane.position.set(centerX * Math.cos(rotations[row]), height / 2,
+                    -centerX * Math.sin(rotations[row]));
+                plane.rotation.y = rotations[row];
+                plane.visible = false;
+                plane.raycast = () => {}; // Visual only; logical body parts remain intact.
+                this.scene.add(plane);
+                this.directionalPlanes.push(plane);
             }
-            const plane = new THREE.Mesh(geometry, spriteMaterial);
-            plane.name = `TempleAvatarDirection${row}`;
-            plane.position.y = height / 2;
-            plane.rotation.y = rotations[row];
-            plane.visible = false;
-            plane.raycast = () => {}; // Visual only; logical body parts remain intact.
-            this.scene.add(plane);
-            this.directionalPlanes.push(plane);
         }
     }
 
@@ -107,10 +114,18 @@ class TempleAvatarBody {
         }
         camera.getWorldPosition(this.cameraLocal);
         this.scene.worldToLocal(this.cameraLocal);
-        const {x, z} = this.cameraLocal;
-        const row = Math.abs(z) >= Math.abs(x) ? (z >= 0 ? 0 : 2) : (x < 0 ? 1 : 3);
-        for (let i = 0; i < this.directionalPlanes.length; i++) {
-            this.directionalPlanes[i].visible = i === row;
+        // Use horizontal bearing so looking up/down does not change the blend.
+        this.cameraLocal.y = 0;
+        if (this.cameraLocal.lengthSq() < 1e-8) this.cameraLocal.set(0, 0, 1);
+        this.cameraLocal.normalize();
+        for (const plane of this.directionalPlanes) {
+            const facing = this.cameraLocal.x * Math.sin(plane.rotation.y)
+                + this.cameraLocal.z * Math.cos(plane.rotation.y);
+            // Cull back-facing views, fade near edge-on, and reach full opacity
+            // at about 49 degrees from face-on. Both adjacent views show at 45°.
+            const opacity = THREE.MathUtils.smoothstep(facing, 0.15, 0.65);
+            plane.material.opacity = opacity;
+            plane.visible = opacity > 0;
         }
     }
 
