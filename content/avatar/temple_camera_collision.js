@@ -35,7 +35,7 @@ var TempleCameraCollision = /** @class */ (function () {
                         else {
                             var indices_1 = geometry.index;
                             var count = indices_1 ? indices_1.count : positions_1.count;
-                            var _loop_1 = function (i) {
+                            var _loop_2 = function (i) {
                                 var points = [0, 1, 2].map(function (j) { return new THREE.Vector3()
                                     .fromBufferAttribute(positions_1, indices_1 ? indices_1.getX(i + j) : i + j)
                                     .applyMatrix4(mesh.matrixWorld); });
@@ -45,7 +45,7 @@ var TempleCameraCollision = /** @class */ (function () {
                                 }
                             };
                             for (var i = 0; i + 2 < count; i += 3) {
-                                _loop_1(i);
+                                _loop_2(i);
                             }
                         }
                     }
@@ -62,13 +62,35 @@ var TempleCameraCollision = /** @class */ (function () {
         // when its initial separation has a nonnegative directional derivative.
         var motion = end.clone().sub(start);
         var initialClosest = new THREE.Vector3();
-        for (var i = triangles.length - 1; i >= 0; i--) {
+        var _loop_1 = function (i) {
+            var triangle = triangles[i];
+            // Parallel travel past a triangle's bounds can only be tangent.
+            if (['x', 'y', 'z'].some(function (axis) {
+                var k = axis;
+                return Math.abs(motion[k]) < 1e-12 && (Math.max(triangle.a[k], triangle.b[k], triangle.c[k]) <= start[k] - radius + 1e-8
+                    || Math.min(triangle.a[k], triangle.b[k], triangle.c[k]) >= start[k] + radius - 1e-8);
+            })) {
+                triangles.splice(i, 1);
+                return "continue";
+            }
+            // A tangent path outside the triangle's entire plane cannot hit it.
+            // This also avoids asymptotic advancement along coplanar floor seams.
+            var plane = triangles[i].getPlane(new THREE.Plane());
+            var planeDistance = plane.distanceToPoint(start);
+            if (Math.abs(planeDistance) >= radius - 1e-8
+                && planeDistance * plane.normal.dot(motion) >= -1e-10 * motion.length()) {
+                triangles.splice(i, 1);
+                return "continue";
+            }
             triangles[i].closestPointToPoint(start, initialClosest);
             var separation = start.clone().sub(initialClosest);
             var distance = separation.length();
             if (distance >= radius - 1e-8 && distance <= radius + 0.0002
-                && separation.dot(motion) >= 0)
+                && separation.dot(motion) >= -1e-10 * motion.length())
                 triangles.splice(i, 1);
+        };
+        for (var i = triangles.length - 1; i >= 0; i--) {
+            _loop_1(i);
         }
         if (!triangles.length)
             return end.clone();

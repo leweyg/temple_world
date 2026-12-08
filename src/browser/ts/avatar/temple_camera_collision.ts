@@ -51,11 +51,31 @@ class TempleCameraCollision {
         const motion = end.clone().sub(start);
         const initialClosest = new THREE.Vector3();
         for (let i = triangles.length - 1; i >= 0; i--) {
+            const triangle = triangles[i];
+            // Parallel travel past a triangle's bounds can only be tangent.
+            if (['x', 'y', 'z'].some(axis => {
+                const k = axis as 'x' | 'y' | 'z';
+                return Math.abs(motion[k]) < 1e-12 && (
+                    Math.max(triangle.a[k], triangle.b[k], triangle.c[k]) <= start[k] - radius + 1e-8
+                    || Math.min(triangle.a[k], triangle.b[k], triangle.c[k]) >= start[k] + radius - 1e-8);
+            })) {
+                triangles.splice(i, 1);
+                continue;
+            }
+            // A tangent path outside the triangle's entire plane cannot hit it.
+            // This also avoids asymptotic advancement along coplanar floor seams.
+            const plane = triangles[i].getPlane(new THREE.Plane());
+            const planeDistance = plane.distanceToPoint(start);
+            if (Math.abs(planeDistance) >= radius - 1e-8
+                && planeDistance * plane.normal.dot(motion) >= -1e-10 * motion.length()) {
+                triangles.splice(i, 1);
+                continue;
+            }
             triangles[i].closestPointToPoint(start, initialClosest);
             const separation = start.clone().sub(initialClosest);
             const distance = separation.length();
             if (distance >= radius - 1e-8 && distance <= radius + 0.0002
-                && separation.dot(motion) >= 0) triangles.splice(i, 1);
+                && separation.dot(motion) >= -1e-10 * motion.length()) triangles.splice(i, 1);
         }
         if (!triangles.length) return end.clone();
         const length = start.distanceTo(end);

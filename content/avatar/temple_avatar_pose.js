@@ -73,6 +73,7 @@ var TempleAvatarPose = /** @class */ (function () {
         this.orbitAnchor = anchor;
     };
     TempleAvatarPose.prototype.applySpawn = function (spawn) {
+        var _a;
         // Validate resource data before changing any live pose state.
         var position = spawn === null || spawn === void 0 ? void 0 : spawn.avatarPosition;
         var cameraPosition = spawn === null || spawn === void 0 ? void 0 : spawn.cameraPosition;
@@ -86,6 +87,10 @@ var TempleAvatarPose = /** @class */ (function () {
         }
         var rotation = new THREE.Euler(THREE.MathUtils.degToRad(orientation.pitch), THREE.MathUtils.degToRad(orientation.yaw), THREE.MathUtils.degToRad(orientation.roll), 'YXZ');
         this.bodyPos.set(position.x, position.y, position.z);
+        (_a = this.avatar.physics) === null || _a === void 0 ? void 0 : _a.reset(this.bodyPos);
+        this.orbitAnchor = null;
+        this.orbitCameraPosition = null;
+        this.orbitBodyPosition = null;
         this.viewFacing.set(0, 0, -1).applyEuler(rotation).normalize();
         this.viewRoll = rotation.z;
         this.bodyFacing.set(this.viewFacing.x, 0, this.viewFacing.z);
@@ -117,11 +122,13 @@ var TempleAvatarPose = /** @class */ (function () {
         this.collisionFraming = { value: 0, velocity: 0 };
     };
     TempleAvatarPose.prototype.teleportTo = function (position) {
+        var _a;
         var worldScene = this.avatar.world.worldScene;
         var delta = worldScene.localToWorld(position.clone())
             .sub(worldScene.localToWorld(this.bodyPos.clone()));
         var camera = this.avatar.view.cameraThree;
         var eye = camera.getWorldPosition(new THREE.Vector3()).add(delta);
+        (_a = this.avatar.physics) === null || _a === void 0 ? void 0 : _a.reset(position, true);
         this.bodyPos.copy(position);
         this.avatar.scene.position.copy(position);
         camera.position.copy(camera.parent ? camera.parent.worldToLocal(eye) : eye);
@@ -288,6 +295,17 @@ var TempleAvatarPose = /** @class */ (function () {
         }
         if (this.orbitAvatarCollisionEnabled && this.orbitAnchor)
             this.constrainOrbitAvatar(camScene, this.orbitAnchor);
+        if (this.avatar.physics) {
+            var before = world.worldScene.localToWorld(this.bodyPos.clone());
+            if (!this.avatar.physics.constrainMovement()) {
+                this.applyToAvatarAll(time);
+                return;
+            }
+            var correction = world.worldScene.localToWorld(this.bodyPos.clone()).sub(before);
+            var eye = camScene.getWorldPosition(new THREE.Vector3()).add(correction);
+            camScene.position.copy(camScene.parent ? camScene.parent.worldToLocal(eye) : eye);
+            this.avatar.scene.position.copy(this.bodyPos);
+        }
         if (world === null || world === void 0 ? void 0 : world.worldScene)
             this.validateCameraClearance(camScene);
         if (this.orbitAnchor && this.orbitCameraPosition) {

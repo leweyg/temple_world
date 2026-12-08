@@ -46,6 +46,8 @@ class TempleAvatarFocus {
             return;
         }
         if (this.held !== newHeld) {
+            // Releasing an idle hologram must wake gravity even without input.
+            if (this.held?.isOrbitAnchor) this.avatar.world.time.requestUpdate();
             // Keep release easing alive after the field is no longer held.
             for (const field of [this.held, newHeld]) {
                 if (field && typeof (field as any).updateVisualSnapAnimation === 'function') {

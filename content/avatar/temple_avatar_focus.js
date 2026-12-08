@@ -23,7 +23,7 @@ var TempleAvatarFocus = /** @class */ (function () {
         this.ensureFocus(newHeld, this.centered);
     };
     TempleAvatarFocus.prototype.ensureFocus = function (newHeld, newCentered) {
-        var _a, _b;
+        var _a, _b, _c;
         if (newHeld === null || newHeld === void 0 ? void 0 : newHeld.onHold) {
             var activate = newHeld.onHold;
             this.ensureFocus(null, null);
@@ -37,9 +37,12 @@ var TempleAvatarFocus = /** @class */ (function () {
             return;
         }
         if (this.held !== newHeld) {
+            // Releasing an idle hologram must wake gravity even without input.
+            if ((_a = this.held) === null || _a === void 0 ? void 0 : _a.isOrbitAnchor)
+                this.avatar.world.time.requestUpdate();
             // Keep release easing alive after the field is no longer held.
-            for (var _i = 0, _c = [this.held, newHeld]; _i < _c.length; _i++) {
-                var field = _c[_i];
+            for (var _i = 0, _d = [this.held, newHeld]; _i < _d.length; _i++) {
+                var field = _d[_i];
                 if (field && typeof field.updateVisualSnapAnimation === 'function') {
                     this.avatar.controls.ensureVisualSnapFieldTracked(field);
                     this.avatar.world.time.requestUpdate();
@@ -70,7 +73,7 @@ var TempleAvatarFocus = /** @class */ (function () {
             }
             if (this.held)
                 this.held.doFocusedChanged(this.held == newHeld, this.held == newCentered);
-            (_b = (_a = this.avatar.controls) === null || _a === void 0 ? void 0 : _a.beginHeldDrag) === null || _b === void 0 ? void 0 : _b.call(_a, this.heldScene());
+            (_c = (_b = this.avatar.controls) === null || _b === void 0 ? void 0 : _b.beginHeldDrag) === null || _c === void 0 ? void 0 : _c.call(_b, this.heldScene());
         }
     };
     return TempleAvatarFocus;

@@ -8,6 +8,7 @@ import { TempleAvatarFocus } from './temple_avatar_focus.js';
 import { TempleAvatarReticle } from './temple_avatar_reticle.js';
 import { TempleWorld } from '../temple_world.js';
 import { ControllerGroup } from '../controls/temple_controls.js';
+import { TempleAvatarPhysics } from './temple_avatar_physics.js';
 import { TempleTime } from '../temple_time.js';
 
 class TempleAvatar {
@@ -20,6 +21,7 @@ class TempleAvatar {
     focus : TempleAvatarFocus;
     controls : TempleAvatarControls;
     reticle : TempleAvatarReticle;
+    physics: TempleAvatarPhysics;
 
     constructor(world:TempleWorld, 
         cameraThree:THREE.Camera,
@@ -31,6 +33,7 @@ class TempleAvatar {
         world.worldScene.add(this.scene);
 
         this.pose = new TempleAvatarPose(this);
+        this.physics = new TempleAvatarPhysics(this);
         this.body = new TempleAvatarBody(this.scene, () => {
             this.body.updateForCamera(cameraThree);
             this.world.time.requestUpdate();
@@ -49,6 +52,7 @@ class TempleAvatar {
     onTimeStepped(time:TempleTime) {
         if (this.world.isSpawnLoading) return;
         this.controls.onTimeStepped(time);
+        this.physics.update(time);
         this.pose.applyToAvatarAll(time);
     }
 }

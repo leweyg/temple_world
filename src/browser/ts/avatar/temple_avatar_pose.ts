@@ -93,6 +93,10 @@ class TempleAvatarPose {
             THREE.MathUtils.degToRad(orientation.yaw),
             THREE.MathUtils.degToRad(orientation.roll), 'YXZ');
         this.bodyPos.set(position.x, position.y, position.z);
+        this.avatar.physics?.reset(this.bodyPos);
+        this.orbitAnchor = null;
+        this.orbitCameraPosition = null;
+        this.orbitBodyPosition = null;
         this.viewFacing.set(0, 0, -1).applyEuler(rotation).normalize();
         this.viewRoll = rotation.z;
         this.bodyFacing.set(this.viewFacing.x, 0, this.viewFacing.z);
@@ -128,6 +132,7 @@ class TempleAvatarPose {
             .sub(worldScene.localToWorld(this.bodyPos.clone()));
         const camera = this.avatar.view.cameraThree;
         const eye = camera.getWorldPosition(new THREE.Vector3()).add(delta);
+        this.avatar.physics?.reset(position, true);
         this.bodyPos.copy(position);
         this.avatar.scene.position.copy(position);
         camera.position.copy(camera.parent ? camera.parent.worldToLocal(eye) : eye);
@@ -301,6 +306,17 @@ class TempleAvatarPose {
             camScene.position.copy(desired);
         }
         if (this.orbitAvatarCollisionEnabled && this.orbitAnchor) this.constrainOrbitAvatar(camScene, this.orbitAnchor);
+        if (this.avatar.physics) {
+            const before = world.worldScene.localToWorld(this.bodyPos.clone());
+            if (!this.avatar.physics.constrainMovement()) {
+                this.applyToAvatarAll(time);
+                return;
+            }
+            const correction = world.worldScene.localToWorld(this.bodyPos.clone()).sub(before);
+            const eye = camScene.getWorldPosition(new THREE.Vector3()).add(correction);
+            camScene.position.copy(camScene.parent ? camScene.parent.worldToLocal(eye) : eye);
+            this.avatar.scene.position.copy(this.bodyPos);
+        }
         if (world?.worldScene) this.validateCameraClearance(camScene);
         if (this.orbitAnchor && this.orbitCameraPosition) {
             // Aim after all movement and collision corrections, on every frame.
