@@ -1,3 +1,12 @@
+var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
+    if (pack || arguments.length === 2) for (var i = 0, l = from.length, ar; i < l; i++) {
+        if (ar || !(i in from)) {
+            if (!ar) ar = Array.prototype.slice.call(from, 0, i);
+            ar[i] = from[i];
+        }
+    }
+    return to.concat(ar || Array.prototype.slice.call(from));
+};
 import * as THREE from 'three';
 var TempleAvatarBodyPart = /** @class */ (function () {
     function TempleAvatarBodyPart(scene) {
@@ -51,10 +60,15 @@ var TempleAvatarBody = /** @class */ (function () {
         var height = width;
         var texture = new THREE.TextureLoader().load('content/images/avatar/temple_avatar_v0.2_action_by_angle_fs.png', function () {
             _this.spriteReady = true;
-            // Keep the logical spheres visible for sprite size/alignment comparison.
+            // Retain the body parts for game logic, but replace their visuals.
+            for (var _i = 0, _a = __spreadArray(__spreadArray([], _this.primary, true), _this.hands, true); _i < _a.length; _i++) {
+                var part_1 = _a[_i];
+                part_1.scene.visible = false;
+            }
             onTextureReady();
         }, undefined, function (error) { return console.warn('Avatar texture failed to load; keeping sphere avatar.', error); });
         texture.colorSpace = THREE.SRGBColorSpace;
+        this.spriteTexture = texture;
         // Avoid mip levels blending adjacent atlas cells.
         texture.generateMipmaps = false;
         texture.minFilter = THREE.LinearFilter;
@@ -65,7 +79,7 @@ var TempleAvatarBody = /** @class */ (function () {
             var geometry_1 = new THREE.PlaneGeometry(width, height);
             var uv = geometry_1.getAttribute('uv');
             for (var i_1 = 0; i_1 < uv.count; i_1++) {
-                // Column 1 (standing). Columns 2–4 are reserved for future actions.
+                // Base UVs select column 1; the texture offset selects the action.
                 uv.setXY(i_1, uv.getX(i_1) / 4, (3 - row + uv.getY(i_1)) / 4);
             }
             var plane = new THREE.Mesh(geometry_1, spriteMaterial);
@@ -78,6 +92,11 @@ var TempleAvatarBody = /** @class */ (function () {
             this.directionalPlanes.push(plane);
         }
     }
+    TempleAvatarBody.prototype.setActionState = function (holding, holdingOrbitAnchor, flying) {
+        // Standing, flying, holding, and hologram/flying-hold, respectively.
+        var column = holding ? (holdingOrbitAnchor || flying ? 3 : 2) : (flying ? 1 : 0);
+        this.spriteTexture.offset.x = column / 4;
+    };
     TempleAvatarBody.prototype.updateForCamera = function (camera) {
         if (!this.spriteReady)
             return;

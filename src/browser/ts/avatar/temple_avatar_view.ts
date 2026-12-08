@@ -24,6 +24,8 @@ class TempleAvatarView {
     }
 
     postCameraMoved() {
+        const held = this.avatar.focus.held;
+        this.avatar.body.setActionState(!!held, held?.isOrbitAnchor ?? false, this.avatar.controls.isFlying);
         this.avatar.body.updateForCamera(this.cameraThree);
         const world = this.avatar.world;
         world.space?.terrainMap?.updateHologram(this.cameraThree,

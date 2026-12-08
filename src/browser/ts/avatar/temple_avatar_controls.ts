@@ -185,6 +185,10 @@ class TempleAvatarControls {
         // A second clock listener would apply movement and magnetic easing twice.
     }
 
+    get isFlying(): boolean {
+        return this._flyLiftHeld;
+    }
+
     updateFlyLiftState() {
         const held = this.controlGroup.isFlyModifierHeld || this.controlGroup.getActives().some(
             control => control.isDown && !control.isEnd && control.mode === ControllerMode.Fly);

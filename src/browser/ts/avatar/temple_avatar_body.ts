@@ -18,6 +18,7 @@ class TempleAvatarBody {
     hands : Array<TempleAvatarBodyPart> = [];
     private directionalPlanes: THREE.Mesh[] = [];
     private spriteReady = false;
+    private spriteTexture: THREE.Texture;
     private cameraLocal = new THREE.Vector3();
 
     constructor(parentScene : THREE.Object3D, onTextureReady: () => void = () => {}) {
@@ -60,11 +61,13 @@ class TempleAvatarBody {
             'content/images/avatar/temple_avatar_v0.2_action_by_angle_fs.png',
             () => {
                 this.spriteReady = true;
-                // Keep the logical spheres visible for sprite size/alignment comparison.
+                // Retain the body parts for game logic, but replace their visuals.
+                for (const part of [...this.primary, ...this.hands]) part.scene.visible = false;
                 onTextureReady();
             }, undefined,
             error => console.warn('Avatar texture failed to load; keeping sphere avatar.', error));
         texture.colorSpace = THREE.SRGBColorSpace;
+        this.spriteTexture = texture;
         // Avoid mip levels blending adjacent atlas cells.
         texture.generateMipmaps = false;
         texture.minFilter = THREE.LinearFilter;
@@ -75,7 +78,7 @@ class TempleAvatarBody {
             const geometry = new THREE.PlaneGeometry(width, height);
             const uv = geometry.getAttribute('uv');
             for (let i = 0; i < uv.count; i++) {
-                // Column 1 (standing). Columns 2–4 are reserved for future actions.
+                // Base UVs select column 1; the texture offset selects the action.
                 uv.setXY(i, uv.getX(i) / 4, (3 - row + uv.getY(i)) / 4);
             }
             const plane = new THREE.Mesh(geometry, spriteMaterial);
@@ -87,6 +90,12 @@ class TempleAvatarBody {
             this.scene.add(plane);
             this.directionalPlanes.push(plane);
         }
+    }
+
+    setActionState(holding: boolean, holdingOrbitAnchor: boolean, flying: boolean) {
+        // Standing, flying, holding, and hologram/flying-hold, respectively.
+        const column = holding ? (holdingOrbitAnchor || flying ? 3 : 2) : (flying ? 1 : 0);
+        this.spriteTexture.offset.x = column / 4;
     }
 
     updateForCamera(camera: THREE.Camera) {

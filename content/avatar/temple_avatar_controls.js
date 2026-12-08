@@ -187,6 +187,13 @@ var TempleAvatarControls = /** @class */ (function () {
             && actual.distanceToSquared(this.heldDragTargetWorld) > 1e-12)
             this.avatar.world.time.requestUpdate();
     };
+    Object.defineProperty(TempleAvatarControls.prototype, "isFlying", {
+        get: function () {
+            return this._flyLiftHeld;
+        },
+        enumerable: false,
+        configurable: true
+    });
     TempleAvatarControls.prototype.updateFlyLiftState = function () {
         var held = this.controlGroup.isFlyModifierHeld || this.controlGroup.getActives().some(function (control) { return control.isDown && !control.isEnd && control.mode === ControllerMode.Fly; });
         if (held === this._flyLiftHeld)
