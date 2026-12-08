@@ -4,6 +4,7 @@ import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../c
 import { TempleWorld } from '../temple_world.js';
 import { TempleTime } from '../temple_time.js';
 import { MeshSphereBVH } from '../collision/mesh_sphere_bvh.js';
+import { FallingBody } from '../collision/falling_body.js';
 
 interface FlameAtlas {
     texture: string;
@@ -96,6 +97,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.flameRaised = raised;
         // Proximity only changes the target; existing game frames advance it.
     }
+    private fallingBody: FallingBody | null = null;
     private placed = false;
     private disposed = false;
     private atlas: FlameAtlas | null = null;
@@ -183,7 +185,8 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.state_loaded_latest = data;
         this.state_instance_latest = instance;
         this.state_instancer = Promise.resolve(instance);
-        // This listener observes game ticks; it never requests a tick of its own.
+        // Flame animation observes game ticks; active release gravity requests
+        // further ticks only until landing or resetting.
         this.listener = world.time.listenToTime(time => this.updateFromTime(time));
         sceneParent.addEventListener('removed', () => this.disposeOffering());
         this.assetsReady = this.loadAtlas().catch(error => console.error('Could not load offering flame', error));
@@ -234,7 +237,18 @@ class SpaceTrainingCandle extends TempleFieldBase {
             this.placed = true;
             this.sceneRoot.visible = true;
         }
+        this.fallingBody?.update(time);
         this.constrainToGround();
+        if (!this.fallingBody && this.is_focusable) {
+            this.fallingBody = new FallingBody(this.sceneRoot, this.world.worldScene,
+                () => this.holderBounds(), () => {
+                    this.onPlacementChanged?.(this);
+                    this.onReleased?.(this);
+                }, () => {
+                    this.previousHolderBounds = null;
+                    this.previousBaseHeight = null;
+                });
+        }
         this.onPlacementChanged?.(this);
         if (!this.isLit) return;
         const seconds = time.timeVirtualCurrent;
@@ -352,15 +366,20 @@ class SpaceTrainingCandle extends TempleFieldBase {
         ResourceTree.RequestUpdate(); // User action only, never an animation loop.
     }
 
-    private constrainToGround() {
-        if (!this.is_focusable || !this.placed) return;
-        this.world.worldScene.updateWorldMatrix(true, true);
+    private holderBounds(): THREE.Box3 {
         // Only the solid holder defines the underside, never the flame sprite.
         const bounds = new THREE.Box3();
         for (const name of ['Offering plate', 'Offering plate rim']) {
             const holder = this.sceneRoot.getObjectByName(name)!;
             bounds.union(new THREE.Box3().setFromObject(holder));
         }
+        return bounds;
+    }
+
+    private constrainToGround() {
+        if (!this.is_focusable || !this.placed) return;
+        this.world.worldScene.updateWorldMatrix(true, true);
+        const bounds = this.holderBounds();
         const terrains: {mesh: THREE.Mesh, bvh: MeshSphereBVH}[] = [];
         const ordinaryMeshes: THREE.Mesh[] = [];
         const solidColliders: {mesh: THREE.Mesh, bvh: MeshSphereBVH}[] = [];
@@ -449,12 +468,17 @@ class SpaceTrainingCandle extends TempleFieldBase {
         this.isCentered = isCentered;
         this.updateFlameOpacity();
         this.onPlacementChanged?.(this);
-        if (released) this.onReleased?.(this);
+        if (isHeld) this.fallingBody?.stop();
+        if (released) {
+            this.fallingBody?.start(this.world.time);
+            this.onReleased?.(this);
+        }
     }
 
     disposeOffering() {
         if (this.disposed) return;
         this.disposed = true;
+        this.fallingBody?.stop();
         this.listener.dispose();
         this.sceneRoot.removeFromParent();
         this.geometries.forEach(geometry => geometry.dispose());

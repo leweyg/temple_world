@@ -53,6 +53,7 @@ import * as THREE from 'three';
 import { TempleFieldBase } from '../fields/temple_field.js';
 import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
 import { MeshSphereBVH } from '../collision/mesh_sphere_bvh.js';
+import { FallingBody } from '../collision/falling_body.js';
 var TrainingCandleType = /** @class */ (function (_super) {
     __extends(TrainingCandleType, _super);
     function TrainingCandleType() {
@@ -111,6 +112,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.flameLiftTarget = 0;
         _this.flameLiftStarted = 0;
         _this.flameLiftDuration = 1.5;
+        _this.fallingBody = null;
         _this.placed = false;
         _this.disposed = false;
         _this.atlas = null;
@@ -189,7 +191,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.state_loaded_latest = data;
         _this.state_instance_latest = instance;
         _this.state_instancer = Promise.resolve(instance);
-        // This listener observes game ticks; it never requests a tick of its own.
+        // Flame animation observes game ticks; active release gravity requests
+        // further ticks only until landing or resetting.
         _this.listener = world.time.listenToTime(function (time) { return _this.updateFromTime(time); });
         sceneParent.addEventListener('removed', function () { return _this.disposeOffering(); });
         _this.assetsReady = _this.loadAtlas().catch(function (error) { return console.error('Could not load offering flame', error); });
@@ -247,7 +250,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         });
     };
     SpaceTrainingCandle.prototype.updateFromTime = function (time) {
-        var _a, _b, _c, _d, _e, _f, _g, _h;
+        var _this = this;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j;
         if (this.disposed || this.world.isSpawnLoading || !this.world.avatar)
             return;
         if (!this.placed && this.options.position) {
@@ -274,22 +278,33 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             this.placed = true;
             this.sceneRoot.visible = true;
         }
+        (_c = this.fallingBody) === null || _c === void 0 ? void 0 : _c.update(time);
         this.constrainToGround();
-        (_c = this.onPlacementChanged) === null || _c === void 0 ? void 0 : _c.call(this, this);
+        if (!this.fallingBody && this.is_focusable) {
+            this.fallingBody = new FallingBody(this.sceneRoot, this.world.worldScene, function () { return _this.holderBounds(); }, function () {
+                var _a, _b;
+                (_a = _this.onPlacementChanged) === null || _a === void 0 ? void 0 : _a.call(_this, _this);
+                (_b = _this.onReleased) === null || _b === void 0 ? void 0 : _b.call(_this, _this);
+            }, function () {
+                _this.previousHolderBounds = null;
+                _this.previousBaseHeight = null;
+            });
+        }
+        (_d = this.onPlacementChanged) === null || _d === void 0 ? void 0 : _d.call(this, this);
         if (!this.isLit)
             return;
         var seconds = time.timeVirtualCurrent;
-        var animationSeconds = seconds + ((_d = this.options.animationPhaseOffset) !== null && _d !== void 0 ? _d : 0);
+        var animationSeconds = seconds + ((_e = this.options.animationPhaseOffset) !== null && _e !== void 0 ? _e : 0);
         var flicker = 0.86 + 0.09 * Math.sin(animationSeconds * 17) + 0.05 * Math.sin(animationSeconds * 31);
-        this.light.intensity = 1.4 * flicker * Math.pow((_e = this.options.scale) !== null && _e !== void 0 ? _e : 1, 2) * this.brightness;
+        this.light.intensity = 1.4 * flicker * Math.pow((_f = this.options.scale) !== null && _f !== void 0 ? _f : 1, 2) * this.brightness;
         this.flameOpacityFlicker = 0.8 + 0.2 * flicker;
-        var flameScale = (_f = this.options.flameScale) !== null && _f !== void 0 ? _f : 1;
+        var flameScale = (_g = this.options.flameScale) !== null && _g !== void 0 ? _g : 1;
         this.flame.scale.set(0.32 * (0.95 + 0.05 * flicker) * flameScale, 0.44 * flicker * flameScale, 1);
         // A fixed center can sink large flames into the holder; otherwise anchor the base.
-        var restingHeight = (_g = this.options.flameCenterHeight) !== null && _g !== void 0 ? _g : (this.flameHeight + 0.22 * flicker * (flameScale - 1));
+        var restingHeight = (_h = this.options.flameCenterHeight) !== null && _h !== void 0 ? _h : (this.flameHeight + 0.22 * flicker * (flameScale - 1));
         // Use nominal flame height so flicker does not shake the elevation target.
         this.flame.position.set(0, restingHeight + 0.44 * flameScale
-            * ((_h = this.options.flameLiftFraction) !== null && _h !== void 0 ? _h : 0) * this.flameLiftAt(seconds), 0);
+            * ((_j = this.options.flameLiftFraction) !== null && _j !== void 0 ? _j : 0) * this.flameLiftAt(seconds), 0);
         if (this.is_focusable)
             this.updateFlameMotion(seconds);
         // Apply feedback after physics so growing the flame does not drive its
@@ -389,19 +404,23 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         }
         ResourceTree.RequestUpdate(); // User action only, never an animation loop.
     };
+    SpaceTrainingCandle.prototype.holderBounds = function () {
+        // Only the solid holder defines the underside, never the flame sprite.
+        var bounds = new THREE.Box3();
+        for (var _i = 0, _a = ['Offering plate', 'Offering plate rim']; _i < _a.length; _i++) {
+            var name_1 = _a[_i];
+            var holder = this.sceneRoot.getObjectByName(name_1);
+            bounds.union(new THREE.Box3().setFromObject(holder));
+        }
+        return bounds;
+    };
     SpaceTrainingCandle.prototype.constrainToGround = function () {
         var _this = this;
         var _a, _b;
         if (!this.is_focusable || !this.placed)
             return;
         this.world.worldScene.updateWorldMatrix(true, true);
-        // Only the solid holder defines the underside, never the flame sprite.
-        var bounds = new THREE.Box3();
-        for (var _i = 0, _c = ['Offering plate', 'Offering plate rim']; _i < _c.length; _i++) {
-            var name_1 = _c[_i];
-            var holder = this.sceneRoot.getObjectByName(name_1);
-            bounds.union(new THREE.Box3().setFromObject(holder));
-        }
+        var bounds = this.holderBounds();
         var terrains = [];
         var ordinaryMeshes = [];
         var solidColliders = [];
@@ -450,8 +469,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         };
         if (this.previousHolderBounds) {
             var fraction = 1;
-            for (var _d = 0, solidColliders_1 = solidColliders; _d < solidColliders_1.length; _d++) {
-                var _e = solidColliders_1[_d], mesh = _e.mesh, bvh = _e.bvh;
+            for (var _i = 0, solidColliders_1 = solidColliders; _i < solidColliders_1.length; _i++) {
+                var _c = solidColliders_1[_i], mesh = _c.mesh, bvh = _c.bvh;
                 fraction = Math.min(fraction, bvh.sweepBox(this.previousHolderBounds, bounds, mesh.matrixWorld));
             }
             if (fraction < 1) {
@@ -466,19 +485,19 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         var origin = base.clone().setY(Math.max(base.y, (_a = this.previousBaseHeight) !== null && _a !== void 0 ? _a : base.y) + 0.001);
         var ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0));
         var hits = [];
-        for (var _f = 0, ordinaryMeshes_1 = ordinaryMeshes; _f < ordinaryMeshes_1.length; _f++) {
-            var mesh = ordinaryMeshes_1[_f];
+        for (var _d = 0, ordinaryMeshes_1 = ordinaryMeshes; _d < ordinaryMeshes_1.length; _d++) {
+            var mesh = ordinaryMeshes_1[_d];
             var proxy = new THREE.Mesh((_b = mesh.userData.cameraCollisionGeometry) !== null && _b !== void 0 ? _b : mesh.geometry, mesh.material);
             proxy.matrixWorld.copy(mesh.matrixWorld);
             proxy.raycast(ray, hits);
         }
         var ground = -Infinity;
-        for (var _g = 0, hits_1 = hits; _g < hits_1.length; _g++) {
-            var hit = hits_1[_g];
+        for (var _e = 0, hits_1 = hits; _e < hits_1.length; _e++) {
+            var hit = hits_1[_e];
             ground = Math.max(ground, hit.point.y);
         }
-        for (var _h = 0, terrains_1 = terrains; _h < terrains_1.length; _h++) {
-            var _j = terrains_1[_h], mesh = _j.mesh, bvh = _j.bvh;
+        for (var _f = 0, terrains_1 = terrains; _f < terrains_1.length; _f++) {
+            var _g = terrains_1[_f], mesh = _g.mesh, bvh = _g.bvh;
             ground = Math.max(ground, bvh.groundHeight(bounds, mesh.matrixWorld));
         }
         if (base.y < ground)
@@ -492,7 +511,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         (_a = this.onPlacementChanged) === null || _a === void 0 ? void 0 : _a.call(this, this);
     };
     SpaceTrainingCandle.prototype.doFocusedChanged = function (isHeld, isCentered) {
-        var _a, _b;
+        var _a, _b, _c, _d;
         var released = this.isHeld && !isHeld;
         if (released)
             this.constrainToGround();
@@ -508,21 +527,26 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         this.isCentered = isCentered;
         this.updateFlameOpacity();
         (_a = this.onPlacementChanged) === null || _a === void 0 ? void 0 : _a.call(this, this);
-        if (released)
-            (_b = this.onReleased) === null || _b === void 0 ? void 0 : _b.call(this, this);
+        if (isHeld)
+            (_b = this.fallingBody) === null || _b === void 0 ? void 0 : _b.stop();
+        if (released) {
+            (_c = this.fallingBody) === null || _c === void 0 ? void 0 : _c.start(this.world.time);
+            (_d = this.onReleased) === null || _d === void 0 ? void 0 : _d.call(this, this);
+        }
     };
     SpaceTrainingCandle.prototype.disposeOffering = function () {
-        var _a;
+        var _a, _b;
         if (this.disposed)
             return;
         this.disposed = true;
+        (_a = this.fallingBody) === null || _a === void 0 ? void 0 : _a.stop();
         this.listener.dispose();
         this.sceneRoot.removeFromParent();
         this.geometries.forEach(function (geometry) { return geometry.dispose(); });
         var wax = this.sceneRoot.getObjectByName('Red candle body');
         if (wax)
             wax.material.dispose();
-        (_a = this.texture) === null || _a === void 0 ? void 0 : _a.dispose();
+        (_b = this.texture) === null || _b === void 0 ? void 0 : _b.dispose();
         this.flameMaterial.dispose();
         this.plateMaterial.dispose();
         this.light.dispose();

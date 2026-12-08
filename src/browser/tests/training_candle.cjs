@@ -19,7 +19,7 @@ class TestTextureLoader {
 }
 const context = vm.createContext({document: {getElementById() {return null;}}, THREE: {...THREE, TextureLoader: TestTextureLoader}, console,
     fetch: async url => {assert(url.endsWith('blue_5_atlas.json')); return {json: async () => atlas};}});
-for (const file of ['collision/mesh_sphere_bvh', 'code/resource_tree', 'fields/temple_field', 'spaces/east/altars/space_altar_shuzzle_block', 'spaces/space_training_candle', 'reflect/temple_reflection_text', 'avatar/temple_controls_overlay', 'avatar/temple_avatar_controls', 'spaces/space_training_boxes', 'spaces/space_kalachakra', 'spaces/temple_space']) {
+for (const file of ['collision/mesh_sphere_bvh', 'collision/falling_body', 'code/resource_tree', 'fields/temple_field', 'spaces/east/altars/space_altar_shuzzle_block', 'spaces/space_training_candle', 'reflect/temple_reflection_text', 'avatar/temple_controls_overlay', 'avatar/temple_avatar_controls', 'spaces/space_training_boxes', 'spaces/space_kalachakra', 'spaces/temple_space']) {
     vm.runInContext(fs.readFileSync(path.join(base, 'content', file + '.js'), 'utf8')
         .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, ''), context);
 }
@@ -242,11 +242,22 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     piece.applyPositionDelta(new THREE.Vector3(2, 0, 0), false, 0);
     assert(piece.sceneRoot.position.equals(requestedPiece), 'piece movement remains voxel logical without candle blocking');
     assert(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).equals(candleBeforePieceMove), 'piece movement does not push the candle');
+    beginAt(300, 10, pieceCenter.z);
+    candle.doFocusedChanged(true, false);
+    candle.doFocusedChanged(false, false);
+    assert(candle.fallingBody.active, 'release starts falling in game time');
+    candle.fallingBody.update({...world.time, timeVirtualCurrent: world.time.timeVirtualCurrent + 1});
+    assert(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).y < 10, 'unheld candle falls without more input');
+    candle.doFocusedChanged(true, false);
+    assert.equal(candle.fallingBody.active, false, 'picking up cancels gravity');
+    candle.doFocusedChanged(false, false);
+    candle.fallingBody.stop();
     pieceParent.removeFromParent();
     sourceCube.dispose();
     console.log('PASS: one-way candle/shuzzle collision on sides, underside and edges, retreat and transformed visual meshes');
     candle.sceneRoot.position.copy(beforeGroundTest);
     candle.doTransformChanged();
+    candle.updateFromTime(world.time);
     const requestsBeforeAnimation = redraws;
     const initialFrame = candle.flameMaterial.map.offset.clone();
     const initialIntensity = candle.light.intensity;
@@ -512,8 +523,9 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     assert.equal(large.brightness, 0.5);
     afterActivation = redraws;
     step(108);
-    assert.equal(redraws, afterActivation, 'completion is one-shot and flames do not request animation frames');
+    assert.equal(redraws, afterActivation + 1, 'released unsupported candle requests its next falling frame');
     step(110); // Finish the previous lowering transition before timing a full rise.
+    candle.doFocusedChanged(true, false); // Pick it up before repositioning for flame tests.
     placeOffering(trainingTarget);
     candle.doTransformChanged();
     assert(large.flameRaised);
