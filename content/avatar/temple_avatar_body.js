@@ -1,12 +1,3 @@
-var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
-    if (pack || arguments.length === 2) for (var i = 0, l = from.length, ar; i < l; i++) {
-        if (ar || !(i in from)) {
-            if (!ar) ar = Array.prototype.slice.call(from, 0, i);
-            ar[i] = from[i];
-        }
-    }
-    return to.concat(ar || Array.prototype.slice.call(from));
-};
 import * as THREE from 'three';
 var TempleAvatarBodyPart = /** @class */ (function () {
     function TempleAvatarBodyPart(scene) {
@@ -56,13 +47,11 @@ var TempleAvatarBody = /** @class */ (function () {
         // Each plane is fixed to the body's heading, never billboarded at the camera.
         // Rows: back, facing screen-left, front, facing screen-right. Forward is -Z.
         var rotations = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
-        var height = radius * 6;
+        var width = radius * 6 * 1.25;
+        var height = width;
         var texture = new THREE.TextureLoader().load('content/images/avatar/temple_avatar_v0.2_action_by_angle_fs.png', function () {
             _this.spriteReady = true;
-            for (var _i = 0, _a = __spreadArray(__spreadArray([], _this.primary, true), _this.hands, true); _i < _a.length; _i++) {
-                var part_1 = _a[_i];
-                part_1.scene.visible = false;
-            }
+            // Keep the logical spheres visible for sprite size/alignment comparison.
             onTextureReady();
         }, undefined, function (error) { return console.warn('Avatar texture failed to load; keeping sphere avatar.', error); });
         texture.colorSpace = THREE.SRGBColorSpace;
@@ -73,7 +62,7 @@ var TempleAvatarBody = /** @class */ (function () {
             map: texture, transparent: true, alphaTest: 0.05, depthWrite: false
         });
         for (var row = 0; row < 4; row++) {
-            var geometry_1 = new THREE.PlaneGeometry(height, height);
+            var geometry_1 = new THREE.PlaneGeometry(width, height);
             var uv = geometry_1.getAttribute('uv');
             for (var i_1 = 0; i_1 < uv.count; i_1++) {
                 // Column 1 (standing). Columns 2–4 are reserved for future actions.

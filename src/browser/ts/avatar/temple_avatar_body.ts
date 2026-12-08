@@ -54,12 +54,13 @@ class TempleAvatarBody {
         // Each plane is fixed to the body's heading, never billboarded at the camera.
         // Rows: back, facing screen-left, front, facing screen-right. Forward is -Z.
         const rotations = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
-        const height = radius * 6;
+        const width = radius * 6 * 1.25;
+        const height = width;
         const texture = new THREE.TextureLoader().load(
             'content/images/avatar/temple_avatar_v0.2_action_by_angle_fs.png',
             () => {
                 this.spriteReady = true;
-                for (const part of [...this.primary, ...this.hands]) part.scene.visible = false;
+                // Keep the logical spheres visible for sprite size/alignment comparison.
                 onTextureReady();
             }, undefined,
             error => console.warn('Avatar texture failed to load; keeping sphere avatar.', error));
@@ -71,7 +72,7 @@ class TempleAvatarBody {
             map: texture, transparent: true, alphaTest: 0.05, depthWrite: false
         });
         for (let row = 0; row < 4; row++) {
-            const geometry = new THREE.PlaneGeometry(height, height);
+            const geometry = new THREE.PlaneGeometry(width, height);
             const uv = geometry.getAttribute('uv');
             for (let i = 0; i < uv.count; i++) {
                 // Column 1 (standing). Columns 2–4 are reserved for future actions.
