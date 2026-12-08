@@ -71,6 +71,7 @@ class TempleAvatarFocus {
                 if (anchor) this.avatar.pose.beginOrbit(anchor);
             }
             if (this.held) this.held.doFocusedChanged(this.held==newHeld, this.held==newCentered);
+            this.avatar.controls?.beginHeldDrag?.(this.heldScene());
         }
     }
 }

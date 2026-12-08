@@ -23,6 +23,7 @@ var TempleAvatarFocus = /** @class */ (function () {
         this.ensureFocus(newHeld, this.centered);
     };
     TempleAvatarFocus.prototype.ensureFocus = function (newHeld, newCentered) {
+        var _a, _b;
         if (newHeld === null || newHeld === void 0 ? void 0 : newHeld.onHold) {
             var activate = newHeld.onHold;
             this.ensureFocus(null, null);
@@ -37,8 +38,8 @@ var TempleAvatarFocus = /** @class */ (function () {
         }
         if (this.held !== newHeld) {
             // Keep release easing alive after the field is no longer held.
-            for (var _i = 0, _a = [this.held, newHeld]; _i < _a.length; _i++) {
-                var field = _a[_i];
+            for (var _i = 0, _c = [this.held, newHeld]; _i < _c.length; _i++) {
+                var field = _c[_i];
                 if (field && typeof field.updateVisualSnapAnimation === 'function') {
                     this.avatar.controls.ensureVisualSnapFieldTracked(field);
                     this.avatar.world.time.requestUpdate();
@@ -69,6 +70,7 @@ var TempleAvatarFocus = /** @class */ (function () {
             }
             if (this.held)
                 this.held.doFocusedChanged(this.held == newHeld, this.held == newCentered);
+            (_b = (_a = this.avatar.controls) === null || _a === void 0 ? void 0 : _a.beginHeldDrag) === null || _b === void 0 ? void 0 : _b.call(_a, this.heldScene());
         }
     };
     return TempleAvatarFocus;

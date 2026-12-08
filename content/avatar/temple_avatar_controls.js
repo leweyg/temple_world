@@ -77,6 +77,12 @@ var TempleAvatarControls = /** @class */ (function () {
         this._isPositionAnimating = false;
         this._positionAnimStartPos = new THREE.Vector3();
         this._activeVisualSnapFields = [];
+        // Keep the unconstrained hand target separate from the collision-corrected
+        // scene position. Contact must never redefine the avatar-relative offset.
+        this.heldDragObject = null;
+        this.heldDragTargetWorld = new THREE.Vector3();
+        this.heldDragAvatarWorld = new THREE.Vector3();
+        this.heldDragReturnRate = 12;
         // Discrete push state (for push object)
         this._lastPushDirection = "none";
         this._discretePushThreshold = 0.3;
@@ -102,6 +108,85 @@ var TempleAvatarControls = /** @class */ (function () {
         // TempleAvatar.onTimeStepped owns control updates, before applying its pose.
         // A second clock listener would apply movement and magnetic easing twice.
     }
+    TempleAvatarControls.prototype.beginHeldDrag = function (held) {
+        var _a;
+        if (this.heldDragObject && this.heldDragObject !== held) {
+            if (this._positionAnimatedObject === this.heldDragObject) {
+                this._isPositionAnimating = false;
+                this._positionAnimatedObject = null;
+            }
+            if (this._rotationAnimatedObject === this.heldDragObject) {
+                this._isRotationAnimating = false;
+                this._rotationAnimatedObject = null;
+            }
+        }
+        this.heldDragObject = ((_a = held === null || held === void 0 ? void 0 : held.userData.field) === null || _a === void 0 ? void 0 : _a.isOrbitAnchor) ? null : held;
+        if (!this.heldDragObject)
+            return;
+        this.heldDragObject.getWorldPosition(this.heldDragTargetWorld);
+        this.heldDragAvatarWorld.copy(this.avatar.pose.bodyPos);
+        this.avatar.world.worldScene.localToWorld(this.heldDragAvatarWorld);
+    };
+    TempleAvatarControls.prototype.syncHeldDrag = function () {
+        var _a;
+        var held = this.avatar.focus.heldScene();
+        if (!held || ((_a = held.userData.field) === null || _a === void 0 ? void 0 : _a.isOrbitAnchor)) {
+            this.beginHeldDrag(null);
+            return null;
+        }
+        if (this.heldDragObject !== held)
+            this.beginHeldDrag(held);
+        var anchor = this.avatar.world.worldScene.localToWorld(this.avatar.pose.bodyPos.clone());
+        var delta = anchor.clone().sub(this.heldDragAvatarWorld);
+        this.heldDragAvatarWorld.copy(anchor);
+        if (delta.lengthSq() > 0) {
+            this.heldDragTargetWorld.add(delta);
+            this.transformHeldPositionAnimation(held, function (position) { return position.add(delta); });
+            this.setHeldWorldPosition(held, held.getWorldPosition(new THREE.Vector3()).add(delta));
+        }
+        return held;
+    };
+    TempleAvatarControls.prototype.transformHeldPositionAnimation = function (held, transform) {
+        var _a, _b;
+        if (!this._isPositionAnimating || this._positionAnimatedObject !== held)
+            return;
+        for (var _i = 0, _c = [this._positionAnimStartPos, this._targetPositionForHeldObject]; _i < _c.length; _i++) {
+            var position = _c[_i];
+            (_a = held.parent) === null || _a === void 0 ? void 0 : _a.localToWorld(position);
+            transform(position);
+            (_b = held.parent) === null || _b === void 0 ? void 0 : _b.worldToLocal(position);
+        }
+    };
+    TempleAvatarControls.prototype.setHeldWorldPosition = function (held, position) {
+        var _a, _b, _c;
+        (_a = held.parent) === null || _a === void 0 ? void 0 : _a.worldToLocal(position);
+        held.position.copy(position);
+        (_c = (_b = held.userData.field) === null || _b === void 0 ? void 0 : _b.doTransformChanged) === null || _c === void 0 ? void 0 : _c.call(_b);
+    };
+    TempleAvatarControls.prototype.updateHeldDragRecovery = function (time) {
+        var _a, _b;
+        var held = this.syncHeldDrag();
+        if (!held || (this._isPositionAnimating && this._positionAnimatedObject === held))
+            return;
+        var current = held.getWorldPosition(new THREE.Vector3());
+        if (current.distanceToSquared(this.heldDragTargetWorld) < 1e-12)
+            return;
+        // Exponential spring-like return, without velocity accumulating against
+        // walls. All proposed recovery movement still goes through collision.
+        var dt = Math.max(0, (_b = (_a = time.realDt) !== null && _a !== void 0 ? _a : time.dt) !== null && _b !== void 0 ? _b : 0);
+        if (!dt)
+            return;
+        var next = current.clone().lerp(this.heldDragTargetWorld, 1 - Math.exp(-this.heldDragReturnRate * dt));
+        if (next.distanceToSquared(this.heldDragTargetWorld) < 1e-8)
+            next.copy(this.heldDragTargetWorld);
+        this.setHeldWorldPosition(held, next);
+        var actual = held.getWorldPosition(new THREE.Vector3());
+        // Settle while making progress; a stationary blocked object must not
+        // create an endless render loop. New input/world updates retry it.
+        if (actual.distanceToSquared(current) > 1e-12
+            && actual.distanceToSquared(this.heldDragTargetWorld) > 1e-12)
+            this.avatar.world.time.requestUpdate();
+    };
     TempleAvatarControls.prototype.updateFlyLiftState = function () {
         var held = this.controlGroup.isFlyModifierHeld || this.controlGroup.getActives().some(function (control) { return control.isDown && !control.isEnd && control.mode === ControllerMode.Fly; });
         if (held === this._flyLiftHeld)
@@ -114,7 +199,6 @@ var TempleAvatarControls = /** @class */ (function () {
         this._isFlyLiftAnimating = true;
     };
     TempleAvatarControls.prototype.updateFlyLift = function (time) {
-        var _a, _b, _c;
         if (!this._isFlyLiftAnimating)
             return;
         var progress = Math.max(0, Math.min(1, (time.timeVirtualCurrent - this._flyLiftStartTime) / ControlSettings.flyLiftDuration));
@@ -125,14 +209,9 @@ var TempleAvatarControls = /** @class */ (function () {
         this._flyLiftOffset = offset;
         this._isFlyLiftAnimating = progress < 1;
         // Add only this frame's lift, preserving any altitude gained while flying.
+        this.syncHeldDrag();
         this.avatar.pose.bodyPos.y += delta;
-        var held = this.avatar.focus.heldScene();
-        if (held && !((_a = held.userData.field) === null || _a === void 0 ? void 0 : _a.isOrbitAnchor)) {
-            this._tv1.set(0, delta, 0);
-            this.convertWorldDeltaToHeldParentLocal(held, this._tv1, this._tv3);
-            held.position.add(this._tv3);
-            (_c = (_b = held.userData.field) === null || _b === void 0 ? void 0 : _b.doTransformChanged) === null || _c === void 0 ? void 0 : _c.call(_b);
-        }
+        this.syncHeldDrag();
     };
     TempleAvatarControls.prototype.updateHeldObjectRotationAnimation = function (time) {
         var _a, _b, _c, _d;
@@ -218,9 +297,12 @@ var TempleAvatarControls = /** @class */ (function () {
         this._isRotationAnimating = true;
     };
     TempleAvatarControls.prototype.startHeldObjectPositionAnimation = function (held, targetPos, startTime) {
-        var _a;
+        var _a, _b;
         if ((_a = held.userData.field) === null || _a === void 0 ? void 0 : _a.isOrbitAnchor)
             return;
+        this.syncHeldDrag();
+        this.heldDragTargetWorld.copy(targetPos);
+        (_b = held.parent) === null || _b === void 0 ? void 0 : _b.localToWorld(this.heldDragTargetWorld);
         this._positionAnimatedObject = held;
         this._positionAnimStartPos.copy(held.position);
         this._targetPositionForHeldObject.copy(targetPos);
@@ -291,8 +373,13 @@ var TempleAvatarControls = /** @class */ (function () {
         }
     };
     TempleAvatarControls.prototype.getHeldBaseLocalPosition = function (held, output) {
+        var _a;
         if (this._isPositionAnimating && (this._positionAnimatedObject === held)) {
             output.copy(this._targetPositionForHeldObject);
+        }
+        else if (this.heldDragObject === held) {
+            output.copy(this.heldDragTargetWorld);
+            (_a = held.parent) === null || _a === void 0 ? void 0 : _a.worldToLocal(output);
         }
         else {
             output.copy(held.position);
@@ -336,6 +423,7 @@ var TempleAvatarControls = /** @class */ (function () {
         output.multiply(targetLocalQuat);
     };
     TempleAvatarControls.prototype.onTimeStepped = function (time) {
+        this.syncHeldDrag();
         // Apply smooth visual animation to held objects
         this.updateHeldObjectRotationAnimation(time);
         this.updateHeldObjectPositionAnimation(time);
@@ -353,6 +441,7 @@ var TempleAvatarControls = /** @class */ (function () {
                 anyDown = true;
             }
         }
+        this.updateHeldDragRecovery(time);
         // after controllers
         if (anyDown || this._isFlyLiftAnimating || this._isRotationAnimating || this._isPositionAnimating || (this._activeVisualSnapFields.length > 0)) {
             this.avatar.world.time.requestUpdate();
@@ -454,13 +543,10 @@ var TempleAvatarControls = /** @class */ (function () {
         }
     };
     TempleAvatarControls.prototype.onUseControl_WalkOrFly = function (control, time, isFly) {
-        var _a, _b, _c;
         if (time == null)
             return;
         var tv1 = this._tv1;
         var tv2 = this._tv2;
-        var tv3 = this._tv3;
-        var tm1 = this._tm1;
         tv1.copy(control.unitCurrent);
         var motion = tv1.length();
         if (isFly) {
@@ -480,17 +566,9 @@ var TempleAvatarControls = /** @class */ (function () {
         tv1.multiplyScalar(baseSpeed * time.dt * inputSpeed);
         var minToTurn = 0.1;
         if (motion > minToTurn) {
+            this.syncHeldDrag();
             this.avatar.pose.bodyPos.add(tv1);
-            var heldScene = this.avatar.focus.heldScene();
-            if (heldScene && !((_a = heldScene.userData.field) === null || _a === void 0 ? void 0 : _a.isOrbitAnchor)) {
-                tv3.copy(tv1);
-                if (heldScene.parent) {
-                    tm1.extractRotation(heldScene.parent.matrixWorld).invert();
-                    tv3.applyMatrix4(tm1);
-                }
-                heldScene.position.add(tv3);
-                (_c = (_b = heldScene.userData.field) === null || _b === void 0 ? void 0 : _b.doTransformChanged) === null || _c === void 0 ? void 0 : _c.call(_b);
-            }
+            this.syncHeldDrag();
             tv2.setY(0);
             if (tv2.lengthSq() > 0.0001) {
                 tv2.normalize();
@@ -582,13 +660,16 @@ var TempleAvatarControls = /** @class */ (function () {
                 this.avatar.pose.orbitViewAround(heldScene, deltaQuat);
                 return;
             }
+            this.syncHeldDrag();
             var heldOffset = this._tv1;
-            var rotateOriginWorld = this.avatar.scene.getWorldPosition(this._tv4);
+            var rotateOriginWorld_1 = this.avatar.world.worldScene.localToWorld(this._tv4.copy(this.avatar.pose.bodyPos));
+            this.heldDragTargetWorld.sub(rotateOriginWorld_1).applyQuaternion(deltaQuat).add(rotateOriginWorld_1);
+            this.transformHeldPositionAnimation(heldScene, function (position) { return position.sub(rotateOriginWorld_1).applyQuaternion(deltaQuat).add(rotateOriginWorld_1); });
             heldOffset.copy(heldScene.position);
             (_d = heldScene.parent) === null || _d === void 0 ? void 0 : _d.localToWorld(heldOffset);
-            heldOffset.sub(rotateOriginWorld);
+            heldOffset.sub(rotateOriginWorld_1);
             heldOffset.applyQuaternion(deltaQuat);
-            heldOffset.add(rotateOriginWorld);
+            heldOffset.add(rotateOriginWorld_1);
             (_e = heldScene.parent) === null || _e === void 0 ? void 0 : _e.worldToLocal(heldOffset);
             heldScene.position.copy(heldOffset);
             (_g = (_f = heldScene.userData.field) === null || _f === void 0 ? void 0 : _f.doTransformChanged) === null || _g === void 0 ? void 0 : _g.call(_f);
@@ -716,7 +797,7 @@ var TempleAvatarControls = /** @class */ (function () {
         outputQuat.setFromAxisAngle(axis, angle);
     };
     TempleAvatarControls.prototype.onUseControl_PushObject = function (control, time, isRun) {
-        var _a, _b;
+        var _a, _b, _c;
         if (time == null) {
             // start/stop stuff:
             if (control.isStart || control.isEnd) {
@@ -777,6 +858,11 @@ var TempleAvatarControls = /** @class */ (function () {
                 this.convertWorldDeltaToHeldParentLocal(held, tv1, tv3);
                 var heldField = (_b = held.userData) === null || _b === void 0 ? void 0 : _b.field;
                 if (heldField && heldField.isGridSnappable && typeof heldField.applyPositionDelta === 'function') {
+                    this.syncHeldDrag();
+                    var intended = held.position.clone().add(tv3);
+                    (_c = held.parent) === null || _c === void 0 ? void 0 : _c.localToWorld(intended);
+                    var delta = intended.sub(held.getWorldPosition(new THREE.Vector3()));
+                    this.heldDragTargetWorld.add(delta);
                     heldField.applyPositionDelta(tv3, isRun, time.timeVirtualCurrent);
                     this.ensureVisualSnapFieldTracked(heldField);
                 }

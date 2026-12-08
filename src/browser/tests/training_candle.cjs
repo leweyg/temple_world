@@ -28,7 +28,7 @@ let redraws = 0;
 context.requestFrame = () => redraws++;
 vm.runInContext('ResourceTree.RequestUpdate = requestFrame', context);
 const world = {isSpawnLoading: true, worldScene: new THREE.Scene(),
-    time: {timeVirtualCurrent: 100, requestRealtimeForDuration(seconds) {realtimeRequests.push(seconds);}, listenToTime(fn) {callbacks.add(fn); return {dispose() {callbacks.delete(fn);}};}},
+    time: {timeVirtualCurrent: 100, requestUpdate() {redraws++;}, requestRealtimeForDuration(seconds) {realtimeRequests.push(seconds);}, listenToTime(fn) {callbacks.add(fn); return {dispose() {callbacks.delete(fn);}};}},
     avatar: {pose: {bodyPos: new THREE.Vector3(spawn.avatarPosition.x, spawn.avatarPosition.y, spawn.avatarPosition.z),
         bodyFacing: new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(0.6))}}};
 const parent = new THREE.Group();
@@ -162,6 +162,24 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     supported = holderBounds();
     assert(supported.min.y >= terrainBVH.groundHeight(supported, terrain.matrixWorld) - 1e-7,
         'release validates terrain clearance before placement callbacks');
+    // Real candle/BVH contact must not overwrite the saved carry offset.
+    putWorld(200, 6, 200);
+    candle.doTransformChanged();
+    const carryStart = candle.sceneRoot.getWorldPosition(new THREE.Vector3());
+    const originalBody = world.avatar.pose.bodyPos.clone();
+    controls.beginHeldDrag(candle.sceneRoot);
+    world.avatar.pose.bodyPos.y -= 10;
+    controls.updateHeldDragRecovery({realDt: 1 / 60});
+    supported = holderBounds();
+    assert(supported.min.y >= terrainBVH.groundHeight(supported, terrain.matrixWorld) - 1e-7);
+    world.avatar.pose.bodyPos.copy(originalBody);
+    controls.updateHeldDragRecovery({realDt: 1 / 60});
+    assert(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).y > carryStart.y,
+        'terrain correction returns smoothly instead of snapping back');
+    for (let i = 0; i < 120; i++) controls.updateHeldDragRecovery({realDt: 1 / 60});
+    assert(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).distanceTo(carryStart) < 1e-7,
+        'candle regains its original avatar offset after terrain contact');
+    controls.beginHeldDrag(null);
     terrain.removeFromParent();
     terrainGeometry.dispose();
     terrain.material.dispose();
