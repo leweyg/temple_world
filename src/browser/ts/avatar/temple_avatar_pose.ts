@@ -93,7 +93,7 @@ class TempleAvatarPose {
             THREE.MathUtils.degToRad(orientation.yaw),
             THREE.MathUtils.degToRad(orientation.roll), 'YXZ');
         this.bodyPos.set(position.x, position.y, position.z);
-        this.avatar.physics?.reset(this.bodyPos);
+        this.avatar.physics?.reset(this.bodyPos, true);
         this.orbitAnchor = null;
         this.orbitCameraPosition = null;
         this.orbitBodyPosition = null;

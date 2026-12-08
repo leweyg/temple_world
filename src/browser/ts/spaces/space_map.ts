@@ -566,6 +566,8 @@ class TempleSpaceMapBuilder {
         // Render bounds must include GPU displacement too.
         this.mesh.geometry.boundingBox = geometry.boundingBox!.clone();
         this.mesh.geometry.boundingSphere = geometry.boundingSphere!.clone();
+        // Spawn gravity may be waiting for the displaced ground to finish loading.
+        ResourceTree.RequestUpdate();
     }
 
     mapGridShader() {

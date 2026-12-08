@@ -87,7 +87,7 @@ var TempleAvatarPose = /** @class */ (function () {
         }
         var rotation = new THREE.Euler(THREE.MathUtils.degToRad(orientation.pitch), THREE.MathUtils.degToRad(orientation.yaw), THREE.MathUtils.degToRad(orientation.roll), 'YXZ');
         this.bodyPos.set(position.x, position.y, position.z);
-        (_a = this.avatar.physics) === null || _a === void 0 ? void 0 : _a.reset(this.bodyPos);
+        (_a = this.avatar.physics) === null || _a === void 0 ? void 0 : _a.reset(this.bodyPos, true);
         this.orbitAnchor = null;
         this.orbitCameraPosition = null;
         this.orbitBodyPosition = null;

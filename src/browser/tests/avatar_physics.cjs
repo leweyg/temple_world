@@ -150,3 +150,38 @@ held.userData.field = {isOrbitAnchor: false};
 tick(0.1);
 assert(avatar.pose.bodyPos.y < caughtHeight, 'ordinary held objects do not suspend gravity');
 console.log('PASS: hologram gravity suspension, idle hold, collision, release and ordinary objects');
+
+// Exercise the actual spawn path shared by initial loading and re-centering.
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../../../content/avatar/temple_avatar_pose.js'), 'utf8')
+    .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, ''), context);
+avatar.physics = physics;
+avatar.view = {cameraThree: new THREE.PerspectiveCamera(40, 1.5, 0.05, 1000)};
+avatar.pose = vm.runInContext('new TempleAvatarPose(avatar)', context);
+held = null;
+scene.add(floor);
+const elevatedSpawn = {
+    avatarPosition: {x: 0, y: 3, z: 0},
+    cameraPosition: {x: 0, y: 5, z: 7},
+    cameraOrientationDegrees: {yaw: 0, pitch: 0, roll: 0}
+};
+for (const label of ['initial spawn', 're-center']) {
+    avatar.pose.applySpawn(elevatedSpawn);
+    requests = 0;
+    tick(0.1);
+    assert(Math.abs(avatar.pose.bodyPos.y - 2.95095) < 1e-8, `${label} falls from rest without movement input`);
+    assert(requests > 0, `${label} keeps animation alive`);
+    for (let i = 0; i < 100; i++) tick();
+    assert(Math.abs(avatar.pose.bodyPos.y) < 0.001, `${label} lands on ground`);
+    requests = 0;
+    tick();
+    assert.equal(requests, 0, `${label} stops requesting physics frames after settling`);
+}
+avatar.world.space.terrainMap = {mesh: floor};
+floor.userData.cameraCollision = false;
+avatar.pose.applySpawn(elevatedSpawn);
+tick(0.1);
+assert.equal(avatar.pose.bodyPos.y, 3, 'spawn waits for terrain collision readiness');
+floor.userData.cameraCollision = true;
+tick(0.1);
+assert(Math.abs(avatar.pose.bodyPos.y - 2.95095) < 1e-8, 'terrain readiness starts a fresh fall');
+console.log('PASS: automatic spawn/re-center settling and delayed terrain readiness');

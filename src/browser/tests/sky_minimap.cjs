@@ -4,7 +4,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const THREE = require('three');
-const context = vm.createContext({THREE: {...THREE,
+let terrainReadyUpdates = 0;
+const context = vm.createContext({ResourceTree: {RequestUpdate() {terrainReadyUpdates++;}}, THREE: {...THREE,
     TextureLoader: class {load() {return new THREE.Texture();}}
 }});
 for (const file of ['collision/mesh_sphere_bvh', 'spaces/space_map']) {
@@ -19,6 +20,7 @@ const waitingHits = [];
 map.mesh.raycast(new THREE.Raycaster(), waitingHits);
 assert.equal(waitingHits.length, 0);
 map.buildTerrainCollision(new Uint8Array([128, 0, 0, 255]), 1, 1);
+assert.equal(terrainReadyUpdates, 1, 'terrain readiness wakes spawn gravity');
 const originalGround = new THREE.Mesh(map.mesh.userData.cameraCollisionGeometry, map.mainMaterial);
 map.mesh.updateWorldMatrix(true, false);
 originalGround.matrixWorld.copy(map.mesh.matrixWorld);
