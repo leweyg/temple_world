@@ -130,6 +130,95 @@ class MeshSphereBVH {
         });
     }
 
+    // Highest terrain surface under a world-space rectangular footprint. Clip
+    // triangles, rather than sampling rays, so even tiny peaks under an edge
+    // support the holder. This is a ground constraint, not gravity.
+    groundHeight(footprint: THREE.Box3, matrixWorld: THREE.Matrix4): number {
+        if (matrixWorld.determinant() === 0) return -Infinity;
+        if (!this.geometry.boundingBox) this.geometry.computeBoundingBox();
+        const region = footprint.clone();
+        const terrainBounds = this.geometry.boundingBox!.clone().applyMatrix4(matrixWorld);
+        region.min.y = terrainBounds.min.y;
+        region.max.y = terrainBounds.max.y;
+        const localRegion = region.clone().applyMatrix4(matrixWorld.clone().invert());
+        const sphere = new THREE.Sphere();
+        const triangle = new THREE.Triangle();
+        let height = -Infinity;
+        this.visit(node => {
+            sphere.center.copy(node.p);
+            sphere.radius = node.r;
+            return localRegion.intersectsSphere(sphere);
+        }, id => {
+            this.getTriangle(id, triangle);
+            let polygon = [triangle.a.clone().applyMatrix4(matrixWorld),
+                triangle.b.clone().applyMatrix4(matrixWorld), triangle.c.clone().applyMatrix4(matrixWorld)];
+            for (const axis of [0, 2]) {
+                for (const side of [-1, 1]) {
+                    const boundary = (side < 0 ? footprint.min : footprint.max).getComponent(axis);
+                    const clipped: THREE.Vector3[] = [];
+                    for (let i = 0; i < polygon.length; i++) {
+                        const a = polygon[i], b = polygon[(i + 1) % polygon.length];
+                        const da = (a.getComponent(axis) - boundary) * side;
+                        const db = (b.getComponent(axis) - boundary) * side;
+                        if (da <= 0) clipped.push(a);
+                        if ((da <= 0) !== (db <= 0)) clipped.push(a.clone().lerp(b, da / (da - db)));
+                    }
+                    polygon = clipped;
+                }
+            }
+            for (const point of polygon) height = Math.max(height, point.y);
+        });
+        return height;
+    }
+
+    // Continuous box/triangle SAT: prevent a carried holder from crossing a
+    // narrow ridge between updates. The conservative box encloses the solid
+    // plate/rim, excluding the flame. Exact contacts may slide or move away.
+    sweepBox(previous: THREE.Box3, desired: THREE.Box3, matrixWorld: THREE.Matrix4): number {
+        const start = previous.getCenter(new THREE.Vector3());
+        const end = desired.getCenter(new THREE.Vector3());
+        const motion = end.clone().sub(start);
+        if (motion.lengthSq() < 1e-16) return 1;
+        const half = previous.getSize(new THREE.Vector3()).max(desired.getSize(new THREE.Vector3())).multiplyScalar(0.5);
+        const region = new THREE.Box3().setFromPoints([start, end]);
+        region.min.sub(half);
+        region.max.add(half);
+        const triangles: THREE.Triangle[] = [];
+        this.sweepTriangles(start, end, half.length(), matrixWorld, region, triangles);
+        const basis = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+        let fraction = 1;
+        for (const triangle of triangles) {
+            const edges = [triangle.b.clone().sub(triangle.a), triangle.c.clone().sub(triangle.b), triangle.a.clone().sub(triangle.c)];
+            const axes = [...basis, edges[0].clone().cross(edges[1])];
+            for (const edge of edges) for (const axis of basis) axes.push(edge.clone().cross(axis));
+            let enter = -Infinity, leave = Infinity;
+            let misses = false;
+            for (const axis of axes) {
+                if (axis.lengthSq() < 1e-20) continue;
+                axis.normalize();
+                const a = triangle.a.dot(axis), b = triangle.b.dot(axis), c = triangle.c.dot(axis);
+                const radius = Math.abs(axis.x) * half.x + Math.abs(axis.y) * half.y + Math.abs(axis.z) * half.z;
+                const center = start.dot(axis);
+                const low = Math.min(a, b, c) - radius - center;
+                const high = Math.max(a, b, c) + radius - center;
+                const speed = motion.dot(axis);
+                if (Math.abs(speed) < 1e-12) {
+                    // Tangential contact is allowed; interior overlap is not.
+                    if (low >= -1e-9 || high <= 1e-9) { misses = true; break; }
+                } else {
+                    enter = Math.max(enter, Math.min(low / speed, high / speed));
+                    leave = Math.min(leave, Math.max(low / speed, high / speed));
+                }
+            }
+            // Initial overlap (e.g. loading terrain or rotating the holder) is
+            // handled by the ground-height recovery, not by trapping movement.
+            if (!misses && enter <= leave && leave > 1e-9 && enter >= -1e-9 && enter <= 1) {
+                fraction = Math.min(fraction, Math.max(0, enter - 1e-7 / motion.length()));
+            }
+        }
+        return fraction;
+    }
+
     // Reuse Three's exact ray intersection and UV/face/normal semantics on the
     // small candidate set. The collision mesh uses a single material.
     createRaycast(mesh: THREE.Mesh): THREE.Mesh['raycast'] {

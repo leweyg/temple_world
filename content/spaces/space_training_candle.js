@@ -101,6 +101,7 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
         _this.flameMotionTime = 0;
         _this.flameMotionAmount = 0;
         _this.previousBaseHeight = null;
+        _this.previousHolderBounds = null;
         _this.onPlacementChanged = null;
         _this.onReleased = null;
         _this.flameHeight = 0.3;
@@ -400,14 +401,9 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             var holder = this.sceneRoot.getObjectByName(name_1);
             bounds.union(new THREE.Box3().setFromObject(holder));
         }
-        var base = bounds.getCenter(new THREE.Vector3()).setY(bounds.min.y);
-        // Start above the previous underside so even a large downward drag
-        // cannot tunnel through a thin floor. Do not pull hovering candles down.
-        var origin = base.clone().setY(Math.max(base.y, (_a = this.previousBaseHeight) !== null && _a !== void 0 ? _a : base.y) + 0.001);
-        var ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0));
-        var hits = [];
+        var terrains = [];
+        var ordinaryMeshes = [];
         var visit = function (object) {
-            var _a;
             if (object === _this.sceneRoot || object.userData.cameraCollision === false)
                 return;
             if (!object.visible && object.userData.cameraCollision !== true)
@@ -416,30 +412,64 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
             if (mesh.isMesh && (mesh.raycast === THREE.Mesh.prototype.raycast || mesh.userData.cameraCollisionGeometry)) {
                 var materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
                 if (materials.some(function (material) { return material.colorWrite; })) {
-                    var proxy = new THREE.Mesh((_a = mesh.userData.cameraCollisionGeometry) !== null && _a !== void 0 ? _a : mesh.geometry, mesh.material);
-                    proxy.matrixWorld.copy(mesh.matrixWorld);
-                    proxy.raycast(ray, hits);
+                    var bvh = mesh.userData.cameraCollisionBVH;
+                    if (bvh)
+                        terrains.push({ mesh: mesh, bvh: bvh });
+                    else
+                        ordinaryMeshes.push(mesh);
                 }
             }
-            for (var _i = 0, _b = object.children; _i < _b.length; _i++) {
-                var child = _b[_i];
+            for (var _i = 0, _a = object.children; _i < _a.length; _i++) {
+                var child = _a[_i];
                 visit(child);
             }
         };
         visit(this.world.worldScene);
+        var moveWorld = function (delta) {
+            var _a;
+            var position = _this.sceneRoot.getWorldPosition(new THREE.Vector3()).add(delta);
+            (_a = _this.sceneRoot.parent) === null || _a === void 0 ? void 0 : _a.worldToLocal(position);
+            _this.sceneRoot.position.copy(position);
+            _this.sceneRoot.updateWorldMatrix(false, true);
+            bounds.translate(delta);
+        };
+        if (this.previousHolderBounds) {
+            var fraction = 1;
+            for (var _d = 0, terrains_1 = terrains; _d < terrains_1.length; _d++) {
+                var _e = terrains_1[_d], mesh = _e.mesh, bvh = _e.bvh;
+                fraction = Math.min(fraction, bvh.sweepBox(this.previousHolderBounds, bounds, mesh.matrixWorld));
+            }
+            if (fraction < 1) {
+                var motion = bounds.getCenter(new THREE.Vector3())
+                    .sub(this.previousHolderBounds.getCenter(new THREE.Vector3()));
+                moveWorld(motion.multiplyScalar(fraction - 1));
+            }
+        }
+        var base = bounds.getCenter(new THREE.Vector3()).setY(bounds.min.y);
+        // Ordinary floors keep their existing support behavior. Terrain uses
+        // the whole holder footprint, even when loading beneath a buried candle.
+        var origin = base.clone().setY(Math.max(base.y, (_a = this.previousBaseHeight) !== null && _a !== void 0 ? _a : base.y) + 0.001);
+        var ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0));
+        var hits = [];
+        for (var _f = 0, ordinaryMeshes_1 = ordinaryMeshes; _f < ordinaryMeshes_1.length; _f++) {
+            var mesh = ordinaryMeshes_1[_f];
+            var proxy = new THREE.Mesh((_b = mesh.userData.cameraCollisionGeometry) !== null && _b !== void 0 ? _b : mesh.geometry, mesh.material);
+            proxy.matrixWorld.copy(mesh.matrixWorld);
+            proxy.raycast(ray, hits);
+        }
         var ground = -Infinity;
-        for (var _d = 0, hits_1 = hits; _d < hits_1.length; _d++) {
-            var hit = hits_1[_d];
+        for (var _g = 0, hits_1 = hits; _g < hits_1.length; _g++) {
+            var hit = hits_1[_g];
             ground = Math.max(ground, hit.point.y);
         }
-        if (base.y < ground) {
-            var position = this.sceneRoot.getWorldPosition(new THREE.Vector3());
-            position.y += ground - base.y;
-            (_b = this.sceneRoot.parent) === null || _b === void 0 ? void 0 : _b.worldToLocal(position);
-            this.sceneRoot.position.copy(position);
-            this.sceneRoot.updateWorldMatrix(false, true);
+        for (var _h = 0, terrains_2 = terrains; _h < terrains_2.length; _h++) {
+            var _j = terrains_2[_h], mesh = _j.mesh, bvh = _j.bvh;
+            ground = Math.max(ground, bvh.groundHeight(bounds, mesh.matrixWorld));
         }
-        this.previousBaseHeight = Math.max(base.y, ground);
+        if (base.y < ground)
+            moveWorld(new THREE.Vector3(0, ground - base.y, 0));
+        this.previousBaseHeight = bounds.min.y;
+        this.previousHolderBounds = bounds.clone();
     };
     SpaceTrainingCandle.prototype.doTransformChanged = function () {
         var _a;
@@ -449,6 +479,8 @@ var SpaceTrainingCandle = /** @class */ (function (_super) {
     SpaceTrainingCandle.prototype.doFocusedChanged = function (isHeld, isCentered) {
         var _a, _b;
         var released = this.isHeld && !isHeld;
+        if (released)
+            this.constrainToGround();
         var target = this.is_focusable && (isHeld || isCentered) ? 2 : 1;
         if (target !== this.focusScaleTarget) {
             var seconds = this.world.time.timeVirtualCurrent;

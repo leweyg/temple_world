@@ -18,7 +18,7 @@ class TestTextureLoader {
 }
 const context = vm.createContext({document: {getElementById() {return null;}}, THREE: {...THREE, TextureLoader: TestTextureLoader}, console,
     fetch: async url => {assert(url.endsWith('blue_5_atlas.json')); return {json: async () => atlas};}});
-for (const file of ['code/resource_tree', 'fields/temple_field', 'spaces/space_training_candle', 'reflect/temple_reflection_text', 'avatar/temple_controls_overlay', 'avatar/temple_avatar_controls', 'spaces/space_training_boxes', 'spaces/space_kalachakra', 'spaces/temple_space']) {
+for (const file of ['collision/mesh_sphere_bvh', 'code/resource_tree', 'fields/temple_field', 'spaces/space_training_candle', 'reflect/temple_reflection_text', 'avatar/temple_controls_overlay', 'avatar/temple_avatar_controls', 'spaces/space_training_boxes', 'spaces/space_kalachakra', 'spaces/temple_space']) {
     vm.runInContext(fs.readFileSync(path.join(base, 'content', file + '.js'), 'utf8')
         .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, ''), context);
 }
@@ -112,6 +112,60 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     floor.removeFromParent();
     floor.geometry.dispose();
     floor.material.dispose();
+    // Terrain collisions use the BVH for the entire solid holder, including
+    // its edge on slopes, and keep working with transformed terrain/parents.
+    const terrainGeometry = new THREE.PlaneGeometry(20, 20, 20, 20);
+    terrainGeometry.rotateX(-Math.PI / 2);
+    const terrainPositions = terrainGeometry.getAttribute('position');
+    for (let i = 0; i < terrainPositions.count; i++) terrainPositions.setY(i, 2 + terrainPositions.getX(i) * 0.3);
+    const terrain = new THREE.Mesh(terrainGeometry, new THREE.MeshBasicMaterial({side: THREE.DoubleSide}));
+    terrain.position.set(200, 0, 200);
+    terrain.rotation.y = 0.3;
+    terrain.scale.set(1.4, 1.2, 0.7);
+    context.terrainGeometry = terrainGeometry;
+    const terrainBVH = vm.runInContext('new MeshSphereBVH(terrainGeometry)', context);
+    terrain.userData.cameraCollisionGeometry = terrainGeometry;
+    terrain.userData.cameraCollisionBVH = terrainBVH;
+    terrain.raycast = () => {throw new Error('candle terrain collision must query BVH, not brute force raycast');};
+    world.worldScene.add(terrain);
+    const putWorld = (x, y, z) => candle.sceneRoot.position.copy(parent.worldToLocal(new THREE.Vector3(x, y, z)));
+    const holderBounds = () => new THREE.Box3().setFromObject(plate)
+        .union(new THREE.Box3().setFromObject(candle.sceneRoot.getObjectByName('Offering plate rim')));
+    putWorld(200, 10, 200);
+    candle.doTransformChanged();
+    putWorld(200, -20, 200);
+    candle.doTransformChanged();
+    let supported = holderBounds();
+    assert(supported.min.y >= terrainBVH.groundHeight(supported, terrain.matrixWorld) - 1e-7,
+        'large downward drag stops the complete plate above sloped terrain');
+    const contact = candle.sceneRoot.getWorldPosition(new THREE.Vector3());
+    assert(contact.y > 2.4, 'uphill edge, not just the center, determines terrain support');
+    candle.doTransformChanged();
+    assert(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).distanceTo(contact) < 1e-7, 'contact remains stable');
+    putWorld(contact.x, contact.y + 2, contact.z);
+    candle.doTransformChanged();
+    assert(Math.abs(candle.sceneRoot.getWorldPosition(new THREE.Vector3()).y - contact.y - 2) < 1e-7,
+        'candle can move away after touching terrain');
+    // Recovery also covers terrain streaming/loading under an already buried holder.
+    candle.previousHolderBounds = null;
+    candle.previousBaseHeight = null;
+    putWorld(200, -20, 200);
+    candle.sceneRoot.rotation.z = 0.4;
+    candle.doTransformChanged();
+    supported = holderBounds();
+    assert(supported.min.y >= terrainBVH.groundHeight(supported, terrain.matrixWorld) - 1e-7,
+        'rotated holder recovers even when initially below terrain');
+    candle.sceneRoot.rotation.z = 0;
+    candle.doFocusedChanged(true, false);
+    putWorld(200, -30, 200);
+    candle.doFocusedChanged(false, false);
+    supported = holderBounds();
+    assert(supported.min.y >= terrainBVH.groundHeight(supported, terrain.matrixWorld) - 1e-7,
+        'release validates terrain clearance before placement callbacks');
+    terrain.removeFromParent();
+    terrainGeometry.dispose();
+    terrain.material.dispose();
+    console.log('PASS: candle BVH terrain support, full footprint, large drags, rotation, buried recovery, release and move-away');
     candle.sceneRoot.position.copy(beforeGroundTest);
     candle.doTransformChanged();
     const requestsBeforeAnimation = redraws;
@@ -351,6 +405,7 @@ context.offeringTargetWorld = () => trainingTarget.clone();
     candle.doFocusedChanged(false, false);
     assert(large.brightness === 0.5, 'sideways holder does not count as resting on altar');
     candle.sceneRoot.rotation.set(0, 0, 0);
+    placeOffering(trainingTarget); // A sideways release now lifts the holder clear of the floor.
     candle.doFocusedChanged(true, false);
     candle.doFocusedChanged(false, true);
     assert(space.offeringCompleted && large.isLit && large.flame.visible && large.light.visible);

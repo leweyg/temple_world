@@ -3,6 +3,7 @@ import { TempleFieldBase } from '../fields/temple_field.js';
 import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
 import { TempleWorld } from '../temple_world.js';
 import { TempleTime } from '../temple_time.js';
+import type { MeshSphereBVH } from '../collision/mesh_sphere_bvh.js';
 
 interface FlameAtlas {
     texture: string;
@@ -68,6 +69,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
     private flameMotionTime = 0;
     private flameMotionAmount = 0;
     private previousBaseHeight: number | null = null;
+    private previousHolderBounds: THREE.Box3 | null = null;
     onPlacementChanged: ((candle: SpaceTrainingCandle) => void) | null = null;
     onReleased: ((candle: SpaceTrainingCandle) => void) | null = null;
     private flameHeight = 0.3;
@@ -356,12 +358,8 @@ class SpaceTrainingCandle extends TempleFieldBase {
             const holder = this.sceneRoot.getObjectByName(name)!;
             bounds.union(new THREE.Box3().setFromObject(holder));
         }
-        const base = bounds.getCenter(new THREE.Vector3()).setY(bounds.min.y);
-        // Start above the previous underside so even a large downward drag
-        // cannot tunnel through a thin floor. Do not pull hovering candles down.
-        const origin = base.clone().setY(Math.max(base.y, this.previousBaseHeight ?? base.y) + 0.001);
-        const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0));
-        const hits: THREE.Intersection[] = [];
+        const terrains: {mesh: THREE.Mesh, bvh: MeshSphereBVH}[] = [];
+        const ordinaryMeshes: THREE.Mesh[] = [];
         const visit = (object: THREE.Object3D) => {
             if (object === this.sceneRoot || object.userData.cameraCollision === false) return;
             if (!object.visible && object.userData.cameraCollision !== true) return;
@@ -369,24 +367,49 @@ class SpaceTrainingCandle extends TempleFieldBase {
             if (mesh.isMesh && (mesh.raycast === THREE.Mesh.prototype.raycast || mesh.userData.cameraCollisionGeometry)) {
                 const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
                 if (materials.some(material => material.colorWrite)) {
-                    const proxy = new THREE.Mesh(mesh.userData.cameraCollisionGeometry ?? mesh.geometry, mesh.material);
-                    proxy.matrixWorld.copy(mesh.matrixWorld);
-                    proxy.raycast(ray, hits);
+                    const bvh = mesh.userData.cameraCollisionBVH as MeshSphereBVH | undefined;
+                    if (bvh) terrains.push({mesh, bvh});
+                    else ordinaryMeshes.push(mesh);
                 }
             }
             for (const child of object.children) visit(child);
         };
         visit(this.world.worldScene);
-        let ground = -Infinity;
-        for (const hit of hits) ground = Math.max(ground, hit.point.y);
-        if (base.y < ground) {
-            const position = this.sceneRoot.getWorldPosition(new THREE.Vector3());
-            position.y += ground - base.y;
+        const moveWorld = (delta: THREE.Vector3) => {
+            const position = this.sceneRoot.getWorldPosition(new THREE.Vector3()).add(delta);
             this.sceneRoot.parent?.worldToLocal(position);
             this.sceneRoot.position.copy(position);
             this.sceneRoot.updateWorldMatrix(false, true);
+            bounds.translate(delta);
+        };
+        if (this.previousHolderBounds) {
+            let fraction = 1;
+            for (const {mesh, bvh} of terrains) {
+                fraction = Math.min(fraction, bvh.sweepBox(this.previousHolderBounds, bounds, mesh.matrixWorld));
+            }
+            if (fraction < 1) {
+                const motion = bounds.getCenter(new THREE.Vector3())
+                    .sub(this.previousHolderBounds.getCenter(new THREE.Vector3()));
+                moveWorld(motion.multiplyScalar(fraction - 1));
+            }
         }
-        this.previousBaseHeight = Math.max(base.y, ground);
+        const base = bounds.getCenter(new THREE.Vector3()).setY(bounds.min.y);
+        // Ordinary floors keep their existing support behavior. Terrain uses
+        // the whole holder footprint, even when loading beneath a buried candle.
+        const origin = base.clone().setY(Math.max(base.y, this.previousBaseHeight ?? base.y) + 0.001);
+        const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0));
+        const hits: THREE.Intersection[] = [];
+        for (const mesh of ordinaryMeshes) {
+            const proxy = new THREE.Mesh(mesh.userData.cameraCollisionGeometry ?? mesh.geometry, mesh.material);
+            proxy.matrixWorld.copy(mesh.matrixWorld);
+            proxy.raycast(ray, hits);
+        }
+        let ground = -Infinity;
+        for (const hit of hits) ground = Math.max(ground, hit.point.y);
+        for (const {mesh, bvh} of terrains) ground = Math.max(ground, bvh.groundHeight(bounds, mesh.matrixWorld));
+        if (base.y < ground) moveWorld(new THREE.Vector3(0, ground - base.y, 0));
+        this.previousBaseHeight = bounds.min.y;
+        this.previousHolderBounds = bounds.clone();
     }
 
     override doTransformChanged() {
@@ -396,6 +419,7 @@ class SpaceTrainingCandle extends TempleFieldBase {
 
     override doFocusedChanged(isHeld: boolean, isCentered: boolean) {
         const released = this.isHeld && !isHeld;
+        if (released) this.constrainToGround();
         const target = this.is_focusable && (isHeld || isCentered) ? 2 : 1;
         if (target !== this.focusScaleTarget) {
             const seconds = this.world.time.timeVirtualCurrent;

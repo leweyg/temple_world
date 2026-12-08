@@ -104,3 +104,32 @@ denseBVH.sweepTriangles(start, end, 0.36, new THREE.Matrix4(), region, triangles
 assert(triangles.length > 0);
 assert(visited < dense.index.count / 3 / 100, 'local sweep visits under 1% of full terrain triangles');
 console.log(`PASS: ${dense.index.count / 3} triangles; build ${buildMs.toFixed(1)} ms; local sweep reads ${visited} triangles, retains ${triangles.length}`);
+
+// A thin ridge can lie entirely between the old and desired footprints.
+// Endpoint-only ground checks would let the holder pass through it.
+const ridgeGeometry = new THREE.BufferGeometry();
+ridgeGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    -0.1,0,-5, 0,3,-5, 0,3,5,
+    -0.1,0,-5, 0,3,5, -0.1,0,5,
+    0,3,-5, 0.1,0,-5, 0.1,0,5,
+    0,3,-5, 0.1,0,5, 0,3,5
+], 3));
+const ridgeBVH = new BVH(ridgeGeometry);
+const boxAt = (x, y, z = 0) => new THREE.Box3(
+    new THREE.Vector3(x - 0.42, y, z - 0.42), new THREE.Vector3(x + 0.42, y + 0.135, z + 0.42));
+const before = boxAt(-3, 1), after = boxAt(3, 1);
+assert.equal(ridgeBVH.groundHeight(after, new THREE.Matrix4()), -Infinity, 'ridge not beneath destination');
+const fraction = ridgeBVH.sweepBox(before, after, new THREE.Matrix4());
+assert(fraction > 0 && fraction < 0.5, 'swept holder stops on near side of ridge');
+const stopped = before.clone().translate(new THREE.Vector3(6 * fraction, 0, 0));
+assert.equal(ridgeBVH.sweepBox(stopped, before, new THREE.Matrix4()), 1, 'can retreat after ridge contact');
+assert.equal(ridgeBVH.sweepBox(boxAt(-3, 4), boxAt(3, 4), new THREE.Matrix4()), 1, 'can carry candle above ridge');
+assert.equal(ridgeBVH.sweepBox(boxAt(-3, 1, 8), boxAt(3, 1, 8), new THREE.Matrix4()), 1, 'can carry candle around ridge');
+const flat = new THREE.PlaneGeometry(20, 20);
+flat.rotateX(-Math.PI / 2);
+const flatBVH = new BVH(flat);
+assert.equal(flatBVH.sweepBox(boxAt(0, 0), boxAt(3, 0), new THREE.Matrix4()), 1, 'resting holder slides along flat ground');
+assert.equal(flatBVH.sweepBox(boxAt(0, 0), boxAt(0, 2), new THREE.Matrix4()), 1, 'resting holder lifts off ground');
+assert.equal(flatBVH.sweepBox(boxAt(0, 0), boxAt(0, -2), new THREE.Matrix4()), 0, 'resting holder cannot push downward through ground');
+assert.equal(ridgeBVH.groundHeight(boxAt(0.4, -4), new THREE.Matrix4()), 3, 'thin ridge under footprint edge is detected without a center ray');
+console.log('PASS: continuous holder sweep across thin ridges, footprint edge support, tangent sliding and move-away');
