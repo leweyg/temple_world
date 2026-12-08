@@ -7,13 +7,19 @@ const THREE = require('three');
 const context = vm.createContext({THREE: {...THREE,
     TextureLoader: class {load() {return new THREE.Texture();}}
 }});
-vm.runInContext(fs.readFileSync(path.join(__dirname, '../../../content/spaces/space_map.js'), 'utf8')
-    .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, ''), context);
+for (const file of ['collision/mesh_sphere_bvh', 'spaces/space_map']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../../../content', file + '.js'), 'utf8')
+        .replace(/^import .*;?$/gm, '').replace(/export\s*\{[^}]*\};?/g, ''), context);
+}
 const parent = new THREE.Group();
 context.parent = parent;
 const map = vm.runInContext('new TempleSpaceMapBuilder(parent)', context);
-// The inexpensive proxy preserves the old flat ground hit surface.
-const originalGround = new THREE.Mesh(map.mesh.geometry, map.mainMaterial);
+assert.equal(map.mesh.userData.cameraCollision, false, 'no phantom flat plane while texture loads');
+const waitingHits = [];
+map.mesh.raycast(new THREE.Raycaster(), waitingHits);
+assert.equal(waitingHits.length, 0);
+map.buildTerrainCollision(new Uint8Array([128, 0, 0, 255]), 1, 1);
+const originalGround = new THREE.Mesh(map.mesh.userData.cameraCollisionGeometry, map.mainMaterial);
 map.mesh.updateWorldMatrix(true, false);
 originalGround.matrixWorld.copy(map.mesh.matrixWorld);
 for (const point of [new THREE.Vector3(0.3, 10, 1.7), new THREE.Vector3(-80, 5, -70), new THREE.Vector3(300, 4, 0)]) {
@@ -27,9 +33,15 @@ for (const point of [new THREE.Vector3(0.3, 10, 1.7), new THREE.Vector3(-80, 5, 
         assert(Math.abs(newHits[0].distance - oldHits[0].distance) < 1e-7);
         assert(newHits[0].uv.distanceTo(oldHits[0].uv) < 1e-6);
         assert.equal(newHits[0].object, map.mesh);
+        assert.equal(newHits[0].faceIndex, oldHits[0].faceIndex);
+        assert(Math.abs(newHits[0].point.y - (128 / 255 * map.heightScale + map.heightOffset)) < 1e-6);
     }
 }
-assert.equal(map.mesh.userData.cameraCollisionGeometry.index.count, 6);
+assert.equal(map.mesh.userData.cameraCollisionGeometry.index.count, map.mesh.geometry.index.count);
+assert.equal(map.mesh.geometry.getAttribute('position').getY(0), 0, 'visual geometry stays GPU displaced');
+const originalBVH = map.mesh.userData.cameraCollisionBVH;
+map.buildTerrainCollision(new Uint8Array([0, 0, 0, 255]), 1, 1);
+assert.equal(map.mesh.userData.cameraCollisionBVH, originalBVH, 'build only once');
 const camera = new THREE.PerspectiveCamera(40, 1.6, 0.05, 1000);
 const player = new THREE.Vector3(3, 0, 6);
 const look = (pitch, yaw = 0) => {
@@ -261,7 +273,13 @@ map.updateCompletionBeacons(beaconSource);
 assert.equal(map.skyBeacons.geometry, beaconSource.geometry);
 assert.equal(map.floorBeacons.geometry, beaconSource.geometry);
 console.log('PASS: both mini-maps share activated beacon geometry, transformed positions, map fades and collision exclusions');
+let collisionDisposed = false;
+map.mesh.userData.cameraCollisionGeometry.addEventListener('dispose', () => collisionDisposed = true);
 parent.dispatchEvent({type: 'removed'});
+assert(collisionDisposed, 'terrain collision resources released on unload');
+assert.equal(map.mesh.userData.cameraCollisionBVH, undefined);
+map.buildTerrainCollision(new Uint8Array([128, 0, 0, 255]), 1, 1);
+assert.equal(map.mesh.userData.cameraCollisionBVH, undefined, 'late loading cannot resurrect unloaded terrain');
 assert.equal(camera.children.length, 0, 'unloading terrain removes minimap');
 assert.equal(map.floorHologram, null, 'unloading terrain removes floor hologram');
 console.log('PASS: sky minimap pitch fade, lazy creation, player centering, heading, collision exclusion and unload');

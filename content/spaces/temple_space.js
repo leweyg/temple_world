@@ -15,7 +15,6 @@ var TempleSpace = /** @class */ (function () {
         this.terrainMap = null;
         this.temple = null;
         this.eastAltar = null;
-        // Puzzle 3 is raised above the flat collider until terrain collision gains a BVH.
         this.eastAltar3 = null;
         this.trainingBoxes = null;
         this.pyramidCandle = null;

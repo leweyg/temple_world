@@ -23,15 +23,20 @@ class TempleCameraCollision {
                     const bounds = geometry.boundingBox?.clone().applyMatrix4(mesh.matrixWorld);
                     const positions = geometry.getAttribute('position');
                     if (bounds?.intersectsBox(region) && positions) {
-                        const indices = geometry.index;
-                        const count = indices ? indices.count : positions.count;
-                        for (let i = 0; i + 2 < count; i += 3) {
-                            const points = [0, 1, 2].map(j => new THREE.Vector3()
-                                .fromBufferAttribute(positions, indices ? indices.getX(i + j) : i + j)
-                                .applyMatrix4(mesh.matrixWorld));
-                            triangleBounds.setFromPoints(points);
-                            if (triangleBounds.intersectsBox(region)) {
-                                triangles.push(new THREE.Triangle(points[0], points[1], points[2]));
+                        const bvh = mesh.userData.cameraCollisionBVH;
+                        if (bvh) {
+                            bvh.sweepTriangles(start, end, radius, mesh.matrixWorld, region, triangles);
+                        } else {
+                            const indices = geometry.index;
+                            const count = indices ? indices.count : positions.count;
+                            for (let i = 0; i + 2 < count; i += 3) {
+                                const points = [0, 1, 2].map(j => new THREE.Vector3()
+                                    .fromBufferAttribute(positions, indices ? indices.getX(i + j) : i + j)
+                                    .applyMatrix4(mesh.matrixWorld));
+                                triangleBounds.setFromPoints(points);
+                                if (triangleBounds.intersectsBox(region)) {
+                                    triangles.push(new THREE.Triangle(points[0], points[1], points[2]));
+                                }
                             }
                         }
                     }

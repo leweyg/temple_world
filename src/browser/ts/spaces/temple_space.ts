@@ -24,7 +24,6 @@ class TempleSpace {
     terrainMap: TempleSpaceMapBuilder | null = null;
     temple: TempleSpaceKalaChakra | null = null;
     eastAltar: SpaceEastAltar0 | null = null;
-    // Puzzle 3 is raised above the flat collider until terrain collision gains a BVH.
     eastAltar3: SpaceEastAltar3 | null = null;
     trainingBoxes: SpaceTrainingBoxes | null = null;
     pyramidCandle: SpaceTrainingCandle | null = null;

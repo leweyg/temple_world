@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { MeshSphereBVH, displaceGeometryFromRGBA } from '../collision/mesh_sphere_bvh.js';
 import { TempleFieldBase } from '../fields/temple_field.js';
 import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
 var TempleSpaceMapBuilder = /** @class */ (function () {
     function TempleSpaceMapBuilder(parentScene) {
         var _this = this;
         this.surfaceShape = [343, 343];
+        this.disposed = false;
+        this.collisionGeometry = null;
         this.miniatureGeometry = null;
         this.hologram = null;
         this.hologramHeading = null;
@@ -74,36 +77,22 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         geometry.setIndex(data.indices);
         this.mesh = new THREE.Mesh(geometry, this.mainMaterial);
         this.mesh.name = 'Terrain ground';
-        this.mesh.userData.collisionDescription = 'Flat ground collision proxy; terrain height displacement is visual only';
+        this.mesh.userData.collisionDescription = 'Terrain collision waiting for height texture';
         this.mesh.position.set(0, 0, this.startOffsetZ);
         this.scene.add(this.mesh);
-        // GPU height displacement is visual only; preserve the existing flat
-        // CPU collision surface using two triangles instead of the dense grid.
-        geometry.computeBoundingBox();
-        var bounds = geometry.boundingBox;
-        var collisionGeometry = new THREE.PlaneGeometry(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
-        collisionGeometry.rotateX(-Math.PI / 2);
-        collisionGeometry.translate((bounds.min.x + bounds.max.x) / 2, 0, (bounds.min.z + bounds.max.z) / 2);
-        var uv = collisionGeometry.getAttribute('uv');
-        var uvScale = (this.surfaceShape[0] - 1) / this.surfaceShape[0];
-        for (var i = 0; i < uv.count; i++)
-            uv.setXY(i, uv.getX(i) * uvScale, uv.getY(i) * uvScale + 1 - uvScale);
-        collisionGeometry.computeBoundingBox();
-        collisionGeometry.computeBoundingSphere();
-        this.mesh.userData.cameraCollisionGeometry = collisionGeometry;
-        var collisionProxy = new THREE.Mesh(collisionGeometry, this.mainMaterial);
-        collisionProxy.name = 'Terrain ground collision proxy';
-        this.mesh.raycast = function (raycaster, hits) {
-            collisionProxy.matrixWorld.copy(_this.mesh.matrixWorld);
-            var first = hits.length;
-            collisionProxy.raycast(raycaster, hits);
-            for (var i = first; i < hits.length; i++)
-                hits[i].object = _this.mesh;
-        };
+        // Do not expose the undisplaced CPU grid as a phantom flat collider.
+        this.mesh.userData.cameraCollision = false;
+        this.mesh.raycast = function () { };
         parentScene.addEventListener('removed', function () {
-            var _a;
-            collisionGeometry.dispose();
-            (_a = _this.miniatureGeometry) === null || _a === void 0 ? void 0 : _a.dispose();
+            var _a, _b;
+            _this.disposed = true;
+            (_a = _this.collisionGeometry) === null || _a === void 0 ? void 0 : _a.dispose();
+            _this.collisionGeometry = null;
+            delete _this.mesh.userData.cameraCollisionBVH;
+            delete _this.mesh.userData.cameraCollisionGeometry;
+            _this.mesh.userData.cameraCollision = false;
+            _this.mesh.raycast = function () { };
+            (_b = _this.miniatureGeometry) === null || _b === void 0 ? void 0 : _b.dispose();
             _this.miniatureGeometry = null;
         });
     }
@@ -528,26 +517,39 @@ var TempleSpaceMapBuilder = /** @class */ (function () {
         return into;
     };
     TempleSpaceMapBuilder.prototype.mapGridTexture = function () {
-        var loader = new THREE.TextureLoader();
-        var image = loader.load('content/images/grounds_height.png');
-        return image;
-        // 1. Create a DataTexture
-        var height = this.surfaceShape[0];
-        var width = this.surfaceShape[1];
-        var size = width * height;
-        var data = new Uint8Array(4 * size); // RGBA data
-        for (var i = 0; i < size; i++) {
-            var stride = i * 4;
-            // Generate some random displacement values (e.g., grayscale noise)
-            var value = Math.floor(Math.random() * 255);
-            data[stride] = value; // R
-            data[stride + 1] = value; // G
-            data[stride + 2] = value; // B
-            data[stride + 3] = 255; // A
-        }
-        var displacementTexture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
-        displacementTexture.needsUpdate = true;
-        return displacementTexture;
+        var _this = this;
+        return new THREE.TextureLoader().load('content/images/grounds_height.png', function (texture) {
+            if (_this.disposed)
+                return;
+            var image = texture.image;
+            var canvas = document.createElement('canvas');
+            canvas.width = image.naturalWidth || image.width;
+            canvas.height = image.naturalHeight || image.height;
+            var context = canvas.getContext('2d', { willReadFrequently: true });
+            if (!context)
+                throw new Error('Cannot read terrain height texture');
+            context.drawImage(image, 0, 0);
+            _this.buildTerrainCollision(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, texture.flipY);
+        });
+    };
+    // Called once when the texture is available. A future solved/voxel mesh can
+    // supply its own geometry directly to MeshSphereBVH without height sampling.
+    TempleSpaceMapBuilder.prototype.buildTerrainCollision = function (pixels, width, height, flipY) {
+        if (flipY === void 0) { flipY = true; }
+        if (this.disposed || this.collisionGeometry)
+            return;
+        var geometry = this.mesh.geometry.clone();
+        displaceGeometryFromRGBA(geometry, pixels, width, height, this.heightScale, this.heightOffset, flipY);
+        var bvh = new MeshSphereBVH(geometry);
+        this.collisionGeometry = geometry;
+        this.mesh.userData.cameraCollisionGeometry = geometry;
+        this.mesh.userData.cameraCollisionBVH = bvh;
+        this.mesh.userData.cameraCollision = true;
+        this.mesh.userData.collisionDescription = 'Displaced terrain triangles with a sphere BVH';
+        this.mesh.raycast = bvh.createRaycast(this.mesh);
+        // Render bounds must include GPU displacement too.
+        this.mesh.geometry.boundingBox = geometry.boundingBox.clone();
+        this.mesh.geometry.boundingSphere = geometry.boundingSphere.clone();
     };
     TempleSpaceMapBuilder.prototype.mapGridShader = function () {
         var flatMaterial = new THREE.MeshBasicMaterial({

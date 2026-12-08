@@ -1,5 +1,6 @@
 
 import * as THREE from 'three';
+import { MeshSphereBVH, displaceGeometryFromRGBA } from '../collision/mesh_sphere_bvh.js';
 import type { TempleTime } from '../temple_time.js';
 import { TempleFieldBase } from '../fields/temple_field.js';
 import { ResourceTree, ResourceType, ResourceData, ResourceInstance } from '../code/resource_tree.js';
@@ -18,6 +19,8 @@ class TempleSpaceMapBuilder {
     texture : THREE.Texture;
     mesh : THREE.Mesh;
     mainMaterial : THREE.Material;
+    private disposed = false;
+    private collisionGeometry: THREE.BufferGeometry | null = null;
     private miniatureGeometry: THREE.BufferGeometry | null = null;
     private hologram: THREE.Group | null = null;
     private hologramHeading: THREE.Group | null = null;
@@ -487,32 +490,20 @@ class TempleSpaceMapBuilder {
 
         this.mesh = new THREE.Mesh( geometry, this.mainMaterial );
         this.mesh.name = 'Terrain ground';
-        this.mesh.userData.collisionDescription = 'Flat ground collision proxy; terrain height displacement is visual only';
-        this.mesh.position.set(0,0,this.startOffsetZ)
-        this.scene.add( this.mesh );
-        // GPU height displacement is visual only; preserve the existing flat
-        // CPU collision surface using two triangles instead of the dense grid.
-        geometry.computeBoundingBox();
-        const bounds = geometry.boundingBox!;
-        const collisionGeometry = new THREE.PlaneGeometry(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
-        collisionGeometry.rotateX(-Math.PI / 2);
-        collisionGeometry.translate((bounds.min.x + bounds.max.x) / 2, 0, (bounds.min.z + bounds.max.z) / 2);
-        const uv = collisionGeometry.getAttribute('uv');
-        const uvScale = (this.surfaceShape[0] - 1) / this.surfaceShape[0];
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uvScale, uv.getY(i) * uvScale + 1 - uvScale);
-        collisionGeometry.computeBoundingBox();
-        collisionGeometry.computeBoundingSphere();
-        this.mesh.userData.cameraCollisionGeometry = collisionGeometry;
-        const collisionProxy = new THREE.Mesh(collisionGeometry, this.mainMaterial);
-        collisionProxy.name = 'Terrain ground collision proxy';
-        this.mesh.raycast = (raycaster, hits) => {
-            collisionProxy.matrixWorld.copy(this.mesh.matrixWorld);
-            const first = hits.length;
-            collisionProxy.raycast(raycaster, hits);
-            for (let i = first; i < hits.length; i++) hits[i].object = this.mesh;
-        };
+        this.mesh.userData.collisionDescription = 'Terrain collision waiting for height texture';
+        this.mesh.position.set(0,0,this.startOffsetZ);
+        this.scene.add(this.mesh);
+        // Do not expose the undisplaced CPU grid as a phantom flat collider.
+        this.mesh.userData.cameraCollision = false;
+        this.mesh.raycast = () => {};
         parentScene.addEventListener('removed', () => {
-            collisionGeometry.dispose();
+            this.disposed = true;
+            this.collisionGeometry?.dispose();
+            this.collisionGeometry = null;
+            delete this.mesh.userData.cameraCollisionBVH;
+            delete this.mesh.userData.cameraCollisionGeometry;
+            this.mesh.userData.cameraCollision = false;
+            this.mesh.raycast = () => {};
             this.miniatureGeometry?.dispose();
             this.miniatureGeometry = null;
         });
@@ -545,29 +536,36 @@ class TempleSpaceMapBuilder {
     }
 
     mapGridTexture() {
-        const loader = new THREE.TextureLoader();
-        const image = loader.load('content/images/grounds_height.png'); 
-        return image;
+        return new THREE.TextureLoader().load('content/images/grounds_height.png', texture => {
+            if (this.disposed) return;
+            const image = texture.image as HTMLImageElement;
+            const canvas = document.createElement('canvas');
+            canvas.width = image.naturalWidth || image.width;
+            canvas.height = image.naturalHeight || image.height;
+            const context = canvas.getContext('2d', {willReadFrequently: true});
+            if (!context) throw new Error('Cannot read terrain height texture');
+            context.drawImage(image, 0, 0);
+            this.buildTerrainCollision(context.getImageData(0, 0, canvas.width, canvas.height).data,
+                canvas.width, canvas.height, texture.flipY);
+        });
+    }
 
-        // 1. Create a DataTexture
-        const height = this.surfaceShape[0];
-        const width = this.surfaceShape[1];
-        const size = width * height;
-        const data = new Uint8Array(4 * size); // RGBA data
-
-        for (let i = 0; i < size; i++) {
-            const stride = i * 4;
-            // Generate some random displacement values (e.g., grayscale noise)
-            const value = Math.floor(Math.random() * 255);
-            data[stride] = value;     // R
-            data[stride + 1] = value; // G
-            data[stride + 2] = value; // B
-            data[stride + 3] = 255;   // A
-        }
-
-        const displacementTexture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
-        displacementTexture.needsUpdate = true;
-        return displacementTexture;
+    // Called once when the texture is available. A future solved/voxel mesh can
+    // supply its own geometry directly to MeshSphereBVH without height sampling.
+    private buildTerrainCollision(pixels: ArrayLike<number>, width: number, height: number, flipY = true) {
+        if (this.disposed || this.collisionGeometry) return;
+        const geometry = this.mesh.geometry.clone();
+        displaceGeometryFromRGBA(geometry, pixels, width, height, this.heightScale, this.heightOffset, flipY);
+        const bvh = new MeshSphereBVH(geometry);
+        this.collisionGeometry = geometry;
+        this.mesh.userData.cameraCollisionGeometry = geometry;
+        this.mesh.userData.cameraCollisionBVH = bvh;
+        this.mesh.userData.cameraCollision = true;
+        this.mesh.userData.collisionDescription = 'Displaced terrain triangles with a sphere BVH';
+        this.mesh.raycast = bvh.createRaycast(this.mesh);
+        // Render bounds must include GPU displacement too.
+        this.mesh.geometry.boundingBox = geometry.boundingBox!.clone();
+        this.mesh.geometry.boundingSphere = geometry.boundingSphere!.clone();
     }
 
     mapGridShader() {

@@ -28,19 +28,25 @@ var TempleCameraCollision = /** @class */ (function () {
                     var bounds = (_b = geometry.boundingBox) === null || _b === void 0 ? void 0 : _b.clone().applyMatrix4(mesh.matrixWorld);
                     var positions_1 = geometry.getAttribute('position');
                     if ((bounds === null || bounds === void 0 ? void 0 : bounds.intersectsBox(region)) && positions_1) {
-                        var indices_1 = geometry.index;
-                        var count = indices_1 ? indices_1.count : positions_1.count;
-                        var _loop_1 = function (i) {
-                            var points = [0, 1, 2].map(function (j) { return new THREE.Vector3()
-                                .fromBufferAttribute(positions_1, indices_1 ? indices_1.getX(i + j) : i + j)
-                                .applyMatrix4(mesh.matrixWorld); });
-                            triangleBounds.setFromPoints(points);
-                            if (triangleBounds.intersectsBox(region)) {
-                                triangles.push(new THREE.Triangle(points[0], points[1], points[2]));
+                        var bvh = mesh.userData.cameraCollisionBVH;
+                        if (bvh) {
+                            bvh.sweepTriangles(start, end, radius, mesh.matrixWorld, region, triangles);
+                        }
+                        else {
+                            var indices_1 = geometry.index;
+                            var count = indices_1 ? indices_1.count : positions_1.count;
+                            var _loop_1 = function (i) {
+                                var points = [0, 1, 2].map(function (j) { return new THREE.Vector3()
+                                    .fromBufferAttribute(positions_1, indices_1 ? indices_1.getX(i + j) : i + j)
+                                    .applyMatrix4(mesh.matrixWorld); });
+                                triangleBounds.setFromPoints(points);
+                                if (triangleBounds.intersectsBox(region)) {
+                                    triangles.push(new THREE.Triangle(points[0], points[1], points[2]));
+                                }
+                            };
+                            for (var i = 0; i + 2 < count; i += 3) {
+                                _loop_1(i);
                             }
-                        };
-                        for (var i = 0; i + 2 < count; i += 3) {
-                            _loop_1(i);
                         }
                     }
                 }
