@@ -16,8 +16,11 @@ class TempleAvatarBody {
     isAvatarBody = true;
     primary : Array<TempleAvatarBodyPart> = [];
     hands : Array<TempleAvatarBodyPart> = [];
+    private directionalPlanes: THREE.Mesh[] = [];
+    private spriteReady = false;
+    private cameraLocal = new THREE.Vector3();
 
-    constructor(parentScene : THREE.Object3D) {
+    constructor(parentScene : THREE.Object3D, onTextureReady: () => void = () => {}) {
         this.scene = new THREE.Group();
         this.scene.name = "TempleAvatarBody";
         parentScene.add(this.scene);
@@ -47,8 +50,54 @@ class TempleAvatarBody {
             var part = new TempleAvatarBodyPart(sphere);
             this.hands.push(part);
         }
+
+        // Each plane is fixed to the body's heading, never billboarded at the camera.
+        // Rows: back, facing screen-left, front, facing screen-right. Forward is -Z.
+        const rotations = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
+        const height = radius * 6;
+        const texture = new THREE.TextureLoader().load(
+            'content/images/avatar/temple_avatar_v0.2_action_by_angle_fs.png',
+            () => {
+                this.spriteReady = true;
+                for (const part of [...this.primary, ...this.hands]) part.scene.visible = false;
+                onTextureReady();
+            }, undefined,
+            error => console.warn('Avatar texture failed to load; keeping sphere avatar.', error));
+        texture.colorSpace = THREE.SRGBColorSpace;
+        // Avoid mip levels blending adjacent atlas cells.
+        texture.generateMipmaps = false;
+        texture.minFilter = THREE.LinearFilter;
+        const spriteMaterial = new THREE.MeshBasicMaterial({
+            map: texture, transparent: true, alphaTest: 0.05, depthWrite: false
+        });
+        for (let row = 0; row < 4; row++) {
+            const geometry = new THREE.PlaneGeometry(height, height);
+            const uv = geometry.getAttribute('uv');
+            for (let i = 0; i < uv.count; i++) {
+                // Column 1 (standing). Columns 2–4 are reserved for future actions.
+                uv.setXY(i, uv.getX(i) / 4, (3 - row + uv.getY(i)) / 4);
+            }
+            const plane = new THREE.Mesh(geometry, spriteMaterial);
+            plane.name = `TempleAvatarDirection${row}`;
+            plane.position.y = height / 2;
+            plane.rotation.y = rotations[row];
+            plane.visible = false;
+            plane.raycast = () => {}; // Visual only; logical body parts remain intact.
+            this.scene.add(plane);
+            this.directionalPlanes.push(plane);
+        }
     }
 
+    updateForCamera(camera: THREE.Camera) {
+        if (!this.spriteReady) return;
+        camera.getWorldPosition(this.cameraLocal);
+        this.scene.worldToLocal(this.cameraLocal);
+        const {x, z} = this.cameraLocal;
+        const row = Math.abs(z) >= Math.abs(x) ? (z >= 0 ? 0 : 2) : (x < 0 ? 1 : 3);
+        for (let i = 0; i < this.directionalPlanes.length; i++) {
+            this.directionalPlanes[i].visible = i === row;
+        }
+    }
 
 }
 

@@ -7,12 +7,16 @@ import { TempleAvatarFocus } from './temple_avatar_focus.js';
 import { TempleAvatarReticle } from './temple_avatar_reticle.js';
 var TempleAvatar = /** @class */ (function () {
     function TempleAvatar(world, cameraThree, controlGroup) {
+        var _this_1 = this;
         this.world = world;
         this.scene = new THREE.Group();
         this.scene.name = "TempleAvatar";
         world.worldScene.add(this.scene);
         this.pose = new TempleAvatarPose(this);
-        this.body = new TempleAvatarBody(this.scene);
+        this.body = new TempleAvatarBody(this.scene, function () {
+            _this_1.body.updateForCamera(cameraThree);
+            _this_1.world.time.requestUpdate();
+        });
         this.view = new TempleAvatarView(this, cameraThree);
         this.focus = new TempleAvatarFocus(this);
         this.controls = new TempleAvatarControls(this, controlGroup);

@@ -1,3 +1,12 @@
+var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
+    if (pack || arguments.length === 2) for (var i = 0, l = from.length, ar; i < l; i++) {
+        if (ar || !(i in from)) {
+            if (!ar) ar = Array.prototype.slice.call(from, 0, i);
+            ar[i] = from[i];
+        }
+    }
+    return to.concat(ar || Array.prototype.slice.call(from));
+};
 import * as THREE from 'three';
 var TempleAvatarBodyPart = /** @class */ (function () {
     function TempleAvatarBodyPart(scene) {
@@ -9,10 +18,15 @@ var TempleAvatarBodyPart = /** @class */ (function () {
     return TempleAvatarBodyPart;
 }());
 var TempleAvatarBody = /** @class */ (function () {
-    function TempleAvatarBody(parentScene) {
+    function TempleAvatarBody(parentScene, onTextureReady) {
+        if (onTextureReady === void 0) { onTextureReady = function () { }; }
+        var _this = this;
         this.isAvatarBody = true;
         this.primary = [];
         this.hands = [];
+        this.directionalPlanes = [];
+        this.spriteReady = false;
+        this.cameraLocal = new THREE.Vector3();
         this.scene = new THREE.Group();
         this.scene.name = "TempleAvatarBody";
         parentScene.add(this.scene);
@@ -39,7 +53,53 @@ var TempleAvatarBody = /** @class */ (function () {
             var part = new TempleAvatarBodyPart(sphere);
             this.hands.push(part);
         }
+        // Each plane is fixed to the body's heading, never billboarded at the camera.
+        // Rows: back, facing screen-left, front, facing screen-right. Forward is -Z.
+        var rotations = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
+        var height = radius * 6;
+        var texture = new THREE.TextureLoader().load('content/images/avatar/temple_avatar_v0.2_action_by_angle_fs.png', function () {
+            _this.spriteReady = true;
+            for (var _i = 0, _a = __spreadArray(__spreadArray([], _this.primary, true), _this.hands, true); _i < _a.length; _i++) {
+                var part_1 = _a[_i];
+                part_1.scene.visible = false;
+            }
+            onTextureReady();
+        }, undefined, function (error) { return console.warn('Avatar texture failed to load; keeping sphere avatar.', error); });
+        texture.colorSpace = THREE.SRGBColorSpace;
+        // Avoid mip levels blending adjacent atlas cells.
+        texture.generateMipmaps = false;
+        texture.minFilter = THREE.LinearFilter;
+        var spriteMaterial = new THREE.MeshBasicMaterial({
+            map: texture, transparent: true, alphaTest: 0.05, depthWrite: false
+        });
+        for (var row = 0; row < 4; row++) {
+            var geometry_1 = new THREE.PlaneGeometry(height, height);
+            var uv = geometry_1.getAttribute('uv');
+            for (var i_1 = 0; i_1 < uv.count; i_1++) {
+                // Column 1 (standing). Columns 2–4 are reserved for future actions.
+                uv.setXY(i_1, uv.getX(i_1) / 4, (3 - row + uv.getY(i_1)) / 4);
+            }
+            var plane = new THREE.Mesh(geometry_1, spriteMaterial);
+            plane.name = "TempleAvatarDirection".concat(row);
+            plane.position.y = height / 2;
+            plane.rotation.y = rotations[row];
+            plane.visible = false;
+            plane.raycast = function () { }; // Visual only; logical body parts remain intact.
+            this.scene.add(plane);
+            this.directionalPlanes.push(plane);
+        }
     }
+    TempleAvatarBody.prototype.updateForCamera = function (camera) {
+        if (!this.spriteReady)
+            return;
+        camera.getWorldPosition(this.cameraLocal);
+        this.scene.worldToLocal(this.cameraLocal);
+        var _a = this.cameraLocal, x = _a.x, z = _a.z;
+        var row = Math.abs(z) >= Math.abs(x) ? (z >= 0 ? 0 : 2) : (x < 0 ? 1 : 3);
+        for (var i = 0; i < this.directionalPlanes.length; i++) {
+            this.directionalPlanes[i].visible = i === row;
+        }
+    };
     TempleAvatarBody.sphereRadius = 1 / 6;
     return TempleAvatarBody;
 }());

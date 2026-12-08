@@ -31,7 +31,10 @@ class TempleAvatar {
         world.worldScene.add(this.scene);
 
         this.pose = new TempleAvatarPose(this);
-        this.body = new TempleAvatarBody(this.scene);
+        this.body = new TempleAvatarBody(this.scene, () => {
+            this.body.updateForCamera(cameraThree);
+            this.world.time.requestUpdate();
+        });
         this.view = new TempleAvatarView(this, cameraThree);
         this.focus = new TempleAvatarFocus(this);
         this.controls = new TempleAvatarControls(this, controlGroup);

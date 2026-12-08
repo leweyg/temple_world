@@ -18,6 +18,7 @@ var TempleAvatarView = /** @class */ (function () {
     };
     TempleAvatarView.prototype.postCameraMoved = function () {
         var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _0;
+        this.avatar.body.updateForCamera(this.cameraThree);
         var world = this.avatar.world;
         (_b = (_a = world.space) === null || _a === void 0 ? void 0 : _a.terrainMap) === null || _b === void 0 ? void 0 : _b.updateHologram(this.cameraThree, this.avatar.scene.getWorldPosition(new THREE.Vector3()), (_d = (_c = world.space.temple) === null || _c === void 0 ? void 0 : _c.lines) !== null && _d !== void 0 ? _d : null, world.time);
         (_f = (_e = world.space) === null || _e === void 0 ? void 0 : _e.terrainMap) === null || _f === void 0 ? void 0 : _f.updateAvatarHologram(this.avatar.body.primary);
