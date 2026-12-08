@@ -21,6 +21,8 @@ var TempleAvatarBody = /** @class */ (function () {
     function TempleAvatarBody(parentScene, onTextureReady) {
         if (onTextureReady === void 0) { onTextureReady = function () { }; }
         var _this = this;
+        // Enable to replace the sphere visuals with the directional sprite avatar.
+        this.texturedAvatarEnabled = false;
         this.isAvatarBody = true;
         this.primary = [];
         this.hands = [];
@@ -60,11 +62,6 @@ var TempleAvatarBody = /** @class */ (function () {
         var height = width;
         var texture = new THREE.TextureLoader().load('content/images/avatar/temple_avatar_v0.2_action_by_angle_fs.png', function () {
             _this.spriteReady = true;
-            // Retain the body parts for game logic, but replace their visuals.
-            for (var _i = 0, _a = __spreadArray(__spreadArray([], _this.primary, true), _this.hands, true); _i < _a.length; _i++) {
-                var part_1 = _a[_i];
-                part_1.scene.visible = false;
-            }
             onTextureReady();
         }, undefined, function (error) { return console.warn('Avatar texture failed to load; keeping sphere avatar.', error); });
         texture.colorSpace = THREE.SRGBColorSpace;
@@ -98,11 +95,21 @@ var TempleAvatarBody = /** @class */ (function () {
         this.spriteTexture.offset.x = column / 4;
     };
     TempleAvatarBody.prototype.updateForCamera = function (camera) {
-        if (!this.spriteReady)
+        var showTexture = this.texturedAvatarEnabled && this.spriteReady;
+        for (var _i = 0, _a = __spreadArray(__spreadArray([], this.primary, true), this.hands, true); _i < _a.length; _i++) {
+            var part = _a[_i];
+            part.scene.visible = !showTexture;
+        }
+        if (!showTexture) {
+            for (var _b = 0, _c = this.directionalPlanes; _b < _c.length; _b++) {
+                var plane = _c[_b];
+                plane.visible = false;
+            }
             return;
+        }
         camera.getWorldPosition(this.cameraLocal);
         this.scene.worldToLocal(this.cameraLocal);
-        var _a = this.cameraLocal, x = _a.x, z = _a.z;
+        var _d = this.cameraLocal, x = _d.x, z = _d.z;
         var row = Math.abs(z) >= Math.abs(x) ? (z >= 0 ? 0 : 2) : (x < 0 ? 1 : 3);
         for (var i = 0; i < this.directionalPlanes.length; i++) {
             this.directionalPlanes[i].visible = i === row;

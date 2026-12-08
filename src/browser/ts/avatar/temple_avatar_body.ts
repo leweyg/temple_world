@@ -12,6 +12,8 @@ class TempleAvatarBodyPart {
 
 class TempleAvatarBody {
     static readonly sphereRadius = 1 / 6;
+    // Enable to replace the sphere visuals with the directional sprite avatar.
+    texturedAvatarEnabled = false;
     scene : THREE.Object3D;
     isAvatarBody = true;
     primary : Array<TempleAvatarBodyPart> = [];
@@ -61,8 +63,6 @@ class TempleAvatarBody {
             'content/images/avatar/temple_avatar_v0.2_action_by_angle_fs.png',
             () => {
                 this.spriteReady = true;
-                // Retain the body parts for game logic, but replace their visuals.
-                for (const part of [...this.primary, ...this.hands]) part.scene.visible = false;
                 onTextureReady();
             }, undefined,
             error => console.warn('Avatar texture failed to load; keeping sphere avatar.', error));
@@ -99,7 +99,12 @@ class TempleAvatarBody {
     }
 
     updateForCamera(camera: THREE.Camera) {
-        if (!this.spriteReady) return;
+        const showTexture = this.texturedAvatarEnabled && this.spriteReady;
+        for (const part of [...this.primary, ...this.hands]) part.scene.visible = !showTexture;
+        if (!showTexture) {
+            for (const plane of this.directionalPlanes) plane.visible = false;
+            return;
+        }
         camera.getWorldPosition(this.cameraLocal);
         this.scene.worldToLocal(this.cameraLocal);
         const {x, z} = this.cameraLocal;
