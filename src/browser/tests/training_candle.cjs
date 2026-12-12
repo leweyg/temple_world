@@ -445,12 +445,12 @@ context.offeringTargetWorld = () => trainingTarget.clone();
         const local = parent.worldToLocal(position.clone());
         candle.sceneRoot.position.copy(local);
     }
-    placeOffering(trainingTarget.clone().add(new THREE.Vector3(0.174, 0, 0)));
-    assert(altar.updateOfferingHighlight(candle.sceneRoot), 'inside half-distance radius from altar center');
-    placeOffering(trainingTarget.clone().add(new THREE.Vector3(0.176, 0, 0)));
-    assert.equal(altar.updateOfferingHighlight(candle.sceneRoot), false, 'outside half-distance radius');
+    placeOffering(trainingTarget.clone().add(new THREE.Vector3(0.699, 0, 0)));
+    assert(altar.updateOfferingHighlight(candle.sceneRoot), 'inside 0.7-unit activation radius from altar center');
+    placeOffering(trainingTarget.clone().add(new THREE.Vector3(0.701, 0, 0)));
+    assert.equal(altar.updateOfferingHighlight(candle.sceneRoot), false, 'outside 0.7-unit activation radius');
     placeOffering(trainingTarget.clone().add(new THREE.Vector3(0.5, 0, 0)));
-    assert.equal(altar.updateOfferingHighlight(candle.sceneRoot), false, 'holder rim near altar surface no longer activates');
+    assert(altar.updateOfferingHighlight(candle.sceneRoot), 'candle 0.5 units from altar center activates');
     candle.onPlacementChanged = offering => space.updateOfferingProximity(offering);
     placeOffering(trainingTarget);
     candle.setLit(false);

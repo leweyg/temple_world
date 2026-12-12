@@ -43,7 +43,7 @@ class SpaceTrainingBoxes {
             plate.localToWorld(center);
             const offeringCenter = offering.getWorldPosition(new THREE.Vector3());
             const local = plate.worldToLocal(offeringCenter.clone());
-            nearby = local.y >= bounds.max.y - 0.1 && offeringCenter.distanceTo(center) <= 0.175;
+            nearby = local.y >= bounds.max.y - 0.1 && offeringCenter.distanceTo(center) <= 0.7;
         }
         // Tint every focus-state material so hovering cannot erase proximity feedback.
         const materials = new Set<THREE.MeshToonMaterial>();
