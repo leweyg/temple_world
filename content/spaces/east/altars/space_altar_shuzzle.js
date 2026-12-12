@@ -90,6 +90,22 @@ var SpaceAltarShuzzleInstance = /** @class */ (function () {
                 this.gridBounds.expandByPoint(cell);
         }
         this.scene.add(goal);
+        if (resData.Board.ShowBounds) {
+            // Grid limits are inclusive voxel centers; draw their outer faces.
+            var outline_1 = new THREE.Box3Helper(this.gridBounds.clone().expandByScalar(0.5), 0x80dfff);
+            outline_1.name = 'ShuzzleBoardBounds';
+            outline_1.userData.cameraCollision = false;
+            outline_1.raycast = function () { };
+            // Keep the full diagnostic box legible even where terrain covers it.
+            var material = outline_1.material;
+            material.transparent = true;
+            material.opacity = 0.6;
+            material.depthTest = false;
+            material.depthWrite = false;
+            outline_1.renderOrder = 3;
+            this.scene.add(outline_1);
+            this.scene.addEventListener('removed', function () { return outline_1.dispose(); });
+        }
         var resBlocks = resData.Board.Blocks;
         for (var ri in resBlocks) {
             var rb = resBlocks[ri];

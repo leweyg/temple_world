@@ -115,6 +115,23 @@ class SpaceAltarShuzzleInstance {
         }
         this.scene.add(goal);
 
+        if (resData.Board.ShowBounds) {
+            // Grid limits are inclusive voxel centers; draw their outer faces.
+            const outline = new THREE.Box3Helper(this.gridBounds.clone().expandByScalar(0.5), 0x80dfff);
+            outline.name = 'ShuzzleBoardBounds';
+            outline.userData.cameraCollision = false;
+            outline.raycast = () => {};
+            // Keep the full diagnostic box legible even where terrain covers it.
+            const material = outline.material as THREE.LineBasicMaterial;
+            material.transparent = true;
+            material.opacity = 0.6;
+            material.depthTest = false;
+            material.depthWrite = false;
+            outline.renderOrder = 3;
+            this.scene.add(outline);
+            this.scene.addEventListener('removed', () => outline.dispose());
+        }
+
         const resBlocks = resData.Board.Blocks;
         for (var ri in resBlocks) {
             var rb = resBlocks[ri];
