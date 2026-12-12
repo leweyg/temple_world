@@ -1,5 +1,5 @@
 {"puzzle_2":{ "ShuzzleLevel":2,  "CameraBounds":{"min":{"x":-8,"y":-4,"z":-2}, "max":{"x":8,"y":8,"z":5}}, 
-     "Board":{"type":"Board",  "NumBlocks":3,  "ShowBounds":true,  "Bounds":{"min":{"x":-6,"y":-1,"z":0}, "max":{"x":6,"y":6,"z":3}},
+     "Board":{"type":"Board",  "NumBlocks":3,  "ShowBounds":false,  "Bounds":{"min":{"x":-7,"y":-1,"z":-1}, "max":{"x":7,"y":6,"z":4}},
      "Goal":{  "Index":-1,   "Center":{"x":0,"y":0,"z":0},   "Bounds":{"min":{"x":-1,"y":0,"z":0}, "max":{"x":1,"y":1,"z":1}}, 
       "Boxes":[{"x":-1,"y":0,"z":0},{"x":0,"y":0,"z":0},{"x":1,"y":0,"z":0},{"x":-1,"y":1,"z":0},{"x":0,"y":1,"z":0},{"x":1,"y":1,"z":0},{"x":-1,"y":0,"z":1},{"x":0,"y":0,"z":1},{"x":1,"y":0,"z":1},{"x":-1,"y":1,"z":1},{"x":0,"y":1,"z":1},{"x":1,"y":1,"z":1} ], 
       "Mesh":{ "VerticesPerPolygon":2, 

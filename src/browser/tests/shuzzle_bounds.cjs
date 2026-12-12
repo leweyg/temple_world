@@ -25,8 +25,11 @@ context.level = JSON.parse(fs.readFileSync(path.join(__dirname,
     '../../../content/spaces/east/altars/east_altar_0.json'), 'utf8'));
 const puzzle = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
 
-const outline = puzzle.scene.getObjectByName('ShuzzleBoardBounds');
-assert(outline && outline.visible, 'closer puzzle displays its full board bounds');
+assert.equal(puzzle.scene.getObjectByName('ShuzzleBoardBounds'), undefined, 'debug board bounds are hidden');
+context.level.puzzle_2.Board.ShowBounds = true;
+const debugPuzzle = vm.runInContext('new SpaceAltarShuzzleInstance(level, new THREE.Group(), new ResourceTree())', context);
+const outline = debugPuzzle.scene.getObjectByName('ShuzzleBoardBounds');
+assert(outline && outline.visible, 'board bounds can still be enabled for debugging');
 assert.equal(puzzle.gridBounds.min.y, -1);
 const lowest = Math.min(...Array.from(puzzle.occupiedCells.values(), cell => cell.y));
 assert.equal(puzzle.gridBounds.min.y, lowest, 'floor reaches the lowest initial voxel centers');
